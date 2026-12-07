@@ -1,0 +1,29 @@
+# gradle / build
+.gradle/
+build/
+!gradle/wrapper/gradle-wrapper.jar
+out/
+bin/
+
+# env / secrets
+.env
+.env.*
+!.env.example
+
+# python tooling (graphify)
+.venv/
+__pycache__/
+
+# graphify output (rebuilt locally)
+graphify-out/
+
+# claude local overrides
+.claude/settings.local.json
+
+# os / editor
+.DS_Store
+Thumbs.db
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json

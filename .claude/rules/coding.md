@@ -1,0 +1,37 @@
+---
+paths:
+  - '**/*.java'
+  - '**/*.kts'
+  - '**/*.toml'
+  - '**/*.proto'
+---
+
+# Coding rules (Java / Spring)
+
+- Java 25: use `record` for DTOs and events, `sealed` + pattern matching `switch` for closed type sets, `var` only when the type is obvious.
+- No Lombok. Records and IDE generation cover it.
+- Constructor injection only (no field `@Autowired`). One constructor, no `@Autowired` needed.
+- Configuration through `@ConfigurationProperties` records with `@Validated`. No `@Value` scattered in code.
+- Validate input at the edge (`@Valid` + Jakarta Validation on request records).
+- Errors: throw domain exceptions; one `@RestControllerAdvice` maps them to `ProblemDetail`.
+- No raw types, no unchecked casts, no `Object` where a real type exists. `Optional` only as a return type.
+- Package by feature inside a service: `com.einvoice.<service>.<feature>` (controller, service, repository, dto together).
+- Shared code goes in `libs/` only when two or more services use it.
+- Dependencies and versions only in `gradle/libs.versions.toml`. Do not add a dependency for a few lines.
+- Every new dependency: say why in the commit-start plan.
+
+## Layout
+
+```text
+build-logic/    convention plugins (java-conventions, spring-service, spring-library)
+gradle/         libs.versions.toml, wrapper
+libs/           shared code (common-web, common-http, common-security, ...)
+proto/          .proto contracts for gRPC
+services/       bff, invoice, product, user-access, authorizer, pdf-generator, media, mail
+docker/         compose files and infra config
+docs/           PLAN.md, lessons/, spring/, setup/
+```
+
+## Testing focus
+
+Test what has learning value: service logic, controllers (`@WebMvcTest`), repositories with Testcontainers, saga steps and compensation, Kafka listeners, gRPC contracts.
