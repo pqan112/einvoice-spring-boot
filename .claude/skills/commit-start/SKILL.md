@@ -10,14 +10,14 @@ description: Start a commit of the einvoice-spring-boot learning project. Use wh
    - `memorygraph` search with tag `einvoice-spring` (45s);
    - if "Quyết định chờ lưu" in PLAN.md is not empty and memorygraph answered, save those decisions now.
 2. Identify the commit in `references/commit-specs.md` (working titles; scope may be adjusted). If it is not the next unchecked one, ask me.
-3. Read the matching NestJS commit in `D:\workspace\einvoice` (`git show --stat <hash>`, then the key files) to see what it built.
-4. Spring feature not yet verified in this repo: run agent `spring-researcher` for current docs and versions.
-5. Present the plan **before writing any code**:
+3. Run agent `planner` for this commit. It reads graphify, memorygraph, docs and the matching NestJS commit, calls `spring-researcher` when needed, and returns the plan.
+4. Check the plan against the conversation: decisions I made in chat must be in it; if not, add them.
+5. Present the plan to me **before any code is written** (teach it; do not only paste the planner output):
    1. Concept (new terms explained in plain words)
    2. Why it matters + how NestJS did it
    3. Architecture (ASCII diagram)
    4. Files to create or change
    5. Step-by-step implementation plan, including tests
    6. New dependencies + why (only if needed)
-6. Wait for my go-ahead, then implement ONLY this commit. Apply `code-simplifier` while coding.
+6. Wait for my go-ahead. Run agent `coder` with the approved plan plus every decision and change I made in chat (it never sees the conversation). Check its report and the diff against the plan; send gaps back to the same coder with `SendMessage` (at most 2 rounds). Report deviations and open questions to me.
 7. When done, run the `commit-finish` skill.

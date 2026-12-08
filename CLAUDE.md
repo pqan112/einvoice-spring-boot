@@ -85,16 +85,17 @@ Commit messages are written from the actual diff, not copied from the working ti
 | Skill             | Use                                                                                         |
 | ----------------- | ------------------------------------------------------------------------------------------- |
 | `commit-start`    | before coding a commit: recall state, explain, plan, wait for go-ahead                      |
-| `commit-finish`   | after coding: verify, docs, graphify, memorygraph, review, commit message, STOP            |
+| `commit-finish`   | after coding: verify, docs (planner), graphify, memorygraph, commit message, STOP       |
 | `code-simplifier` | before writing or changing code                                                             |
 | `graphify`        | query or refresh the code graph                                                             |
 
 | Agent               | Use                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------- |
-| `code-reviewer`     | read-only review of the uncommitted diff with fresh context (called by `commit-finish`) |
 | `spring-researcher` | look up current Spring / library docs before coding an unverified feature              |
+| `planner`           | Opus. Mode plan: plans a commit from graphify, memorygraph, docs, NestJS. Mode docs: writes commit docs under `docs/`. Never touches code |
+| `coder`             | Sonnet. Implements the approved plan given in its prompt, runs the build, returns a report             |
 
-The main session is leader and coder. Do not delegate coding to a subagent: it loses the conversation's decisions and explanations.
+The main session orchestrates and teaches (Claude Code docs pattern: each subagent returns to main, main passes context to the next). `planner` (Opus) returns a plan; main teaches it and waits for my go-ahead; main gives the approved plan plus every decision from the chat to `coder` (Sonnet), since subagents never see the conversation. Follow-up fixes go to the same coder with `SendMessage` (it keeps its context). Each agent keeps durable lessons in its own `.claude/agent-memory/<agent>/MEMORY.md` (`memory: project`). After the code is done, main sends the diff, the chat questions and decisions to the same planner with `SendMessage`; it writes the docs. Main teaches concepts, checks plan vs chat and diff vs plan, answers me and proposes the commit message. There is no code-reviewer agent.
 
 ## Lesson progress
 

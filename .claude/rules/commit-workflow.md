@@ -18,7 +18,7 @@ Then wait for my go-ahead and implement ONLY that commit.
 
 ### After coding (skill `commit-finish`)
 
-Verify, write docs, refresh graphify and memorygraph, run `code-reviewer`, update `docs/PLAN.md`, give a commit message, then **STOP**.
+Verify, check the diff against the plan, have `planner` write docs and update `docs/PLAN.md`, refresh graphify and memorygraph, give a commit message, then **STOP**.
 Never run `git commit`. I commit myself, then tell you to continue.
 
 ## Commit message
