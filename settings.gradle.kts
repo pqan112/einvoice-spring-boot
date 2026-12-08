@@ -10,5 +10,6 @@ dependencyResolutionManagement {
     }
 }
 
+include("services:bff")
 include("services:invoice")
 include("libs:common-web")

@@ -2,12 +2,10 @@ spring:
   application:
     name: invoice
   config:
-    import: optional:file:.env[.properties]
-  profiles:
-    default: dev
+    import: classpath:einvoice-common.yaml
 
 server:
-  port: ${PORT:8080}
+  port: ${PORT:8081}
 
 einvoice:
   app:

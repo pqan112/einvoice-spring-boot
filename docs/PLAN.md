@@ -4,13 +4,19 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** 07 — xong code, docs viết xong, chờ bạn commit (`chore/setup: setup typed configuration with profiles and .env`).
-- **Commit tiếp theo:** 08 — base configuration across services (thêm `bff`, phần cấu hình chung vào lib, prefix `/api` ở BFF).
+- **Commit đang làm:** 08 — `bff` + cấu hình chung trong `common-web` (code xong, chờ bạn commit).
+- **Commit tiếp theo:** 09 — OpenAPI với springdoc cho từng service.
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
 
+- 2026-12-08 — **Chỉ thêm `bff` ở commit 08** (tags: `einvoice-spring`, `decision`): service khác đến cùng tính năng của nó (product 22, user-access 26, authorizer 27, pdf-generator 45/46, media 47, mail 51). Không tạo module rỗng; NestJS `d7e7816` chỉ có `bff` và `api`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Port 808x** (tags: `einvoice-spring`, `decision`): bff 8080 (công khai), invoice 8081, giữ chỗ product 8082, user-access 8083, authorizer 8084, pdf-generator 8085, media 8086, mail 8087. Mỗi service `server.port: ${PORT:<mặc định>}` + `.env` riêng. Không dùng 3001–3006 của NestJS. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Cấu hình chung = YAML trong `libs/common-web`** (tags: `einvoice-spring`, `decision`): `einvoice-common.yaml` (import `optional:file:.env[.properties]`, `spring.profiles.default: dev`) + `einvoice-common-dev.yaml`; service import bằng `classpath:einvoice-common.yaml`. Không chọn: copy từng service, `application.yaml` trong lib, `EnvironmentPostProcessor`, lib `common-config`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Pitfall: file import thắng file gọi nó** (tags: `einvoice-spring`, `pitfall`): key ở cả file chung và `application.yaml` của service → file chung thắng, không cảnh báo. File chung chỉ chứa key service không đặt; `-dev` không chứa `spring.profiles.*`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Prefix `/api` = context path của `bff`** (tags: `einvoice-spring`, `decision`): `server.servlet.context-path: /api` trong YAML của bff; service nội bộ không prefix. Không chọn `addPathPrefix`, `spring.mvc.servlet.path`, biến `GLOBAL_PREFIX`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Spring Cloud Gateway ở commit 10** (tags: `einvoice-spring`, `decision`): Spring Cloud 2026.0.0 (hợp Boot 4.2.x), `spring-cloud-starter-gateway-server-webmvc`, route ở `spring.cloud.gateway.server.webmvc.routes`, filter `StripContextPath` đặt đầu tiên. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Docker-compose theo tính năng (commit 07)** (tags: `einvoice-spring`, `decision`): commit 07 không có compose. Mỗi container thêm ở commit dùng nó: Mongo 19, Postgres 21, Keycloak 27, Redis 35, Kafka 50. Lý do: NestJS `78a59f8` không có compose; rule không thêm thứ "để sau". Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **`.env` theo service (commit 07)** (tags: `einvoice-spring`, `decision`): `services/<svc>/.env` (git-ignored), mẫu ở `.env.example`, import bằng `optional:file:.env[.properties]`, đọc qua placeholder `${KEY:}`. Lý do: `bootRun` chạy trong thư mục module, không sửa Gradle, mỗi service tự quản cấu hình. Pitfall: biến OS thắng `.env`; relaxed binding kiểu env không áp cho key trong `.env`. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Không prefix `/api` ở service nội bộ (commit 07)** (tags: `einvoice-spring`, `decision`): prefix công khai thuộc BFF (commit 08). Không có `WebConfig`/`addPathPrefix`. Field `AppProperties.name` chỉ để học, sẽ thay khi có cấu hình thật. Chưa lưu: MCP memorygraph không kết nối.
@@ -36,8 +42,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 04 | `chore/setup: add build-logic convention plugins and common-web lib` | ✅ | [C04](lessons/commit-04-build-logic-convention-plugins.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-04) | 496f08d |
 | 05 | `chore/setup: setup Spotless formatting and tracked pre-commit hook` | ✅ | [C05](lessons/commit-05-git-hooks-spotless.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-05) | 7820328 |
 | 06 | `chore/setup: add commit-msg hook to check message format` | ✅ | [C06](lessons/commit-06-commit-msg-hook.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-06) | df3ecac |
-| 07 | `chore/setup: setup typed configuration with profiles and .env` | ✅ | [C07](lessons/commit-07-global-configuration.md) · [03](spring/03-configuration.md#implementation-commit-07) | (chờ commit) |
-| 08 | `chore/setup: create base configuration across services` | ⬜ |  | |
+| 07 | `chore/setup: setup typed configuration with profiles and .env` | ✅ | [C07](lessons/commit-07-global-configuration.md) · [03](spring/03-configuration.md#implementation-commit-07) | aeb2eb3 |
+| 08 | `chore/setup: add bff module and shared base config in common-web` | ✅ | [C08](lessons/commit-08-base-configuration.md) · [03](spring/03-configuration.md#implementation-commit-08) | (chờ commit) |
 | 09 | `chore/setup: setup OpenAPI with springdoc` | ⬜ |  | |
 | 10 | `chore/setup: aggregate OpenAPI docs at bff` | ⬜ |  | |
 | 11 | `chore/setup: setup servlet filter` | ⬜ |  | |
@@ -196,7 +202,31 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - Nhớ: relaxed binding kiểu biến môi trường không áp cho key trong `.env` import, dùng placeholder; biến môi trường OS thắng `.env`.
 - Sửa tên hàng 07 trong `commit-specs.md` theo message thật (planner không sửa `.claude/`).
 
+### 2026-12-08 — Commit 08 (`bff` + cấu hình chung)
+
+**Đã làm:** module `services/bff` (port 8080, `server.servlet.context-path: /api`, 4 test); `libs/common-web/src/main/resources/einvoice-common.yaml` (import `.env`, `spring.profiles.default: dev`) và `einvoice-common-dev.yaml` (log debug); `invoice` import file chung, port 8081, xoá `application-dev.yaml`. Không thêm dependency. `./gradlew spotlessApply build` xanh. Đã thấy: `bff` "Tomcat started on port 8080 ... context path '/api'", profile `dev`; `invoice` 8081 chạy cùng lúc.
+
+**Quyết định quan trọng:**
+- Chỉ thêm `bff`; service khác đến cùng tính năng (22, 26, 27, 45/46, 47, 51).
+- Port 808x: bff 8080, invoice 8081, giữ chỗ 8082–8087 (product, user-access, authorizer, pdf-generator, media, mail).
+- File YAML chung trong `common-web`, import `classpath:`; file chung chỉ chứa key service không tự đặt (file import thắng file gọi nó).
+- `/api` = context path trong YAML của `bff`; không có biến `GLOBAL_PREFIX`.
+- Spring Cloud Gateway WebMVC ở commit 10 (bạn chọn): Spring Cloud 2026.0.0, `StripContextPath` đầu tiên.
+- Commit message theo diff: `chore/setup: add bff module and shared base config in common-web` (tên tạm "all service modules" rộng hơn diff).
+
+**Câu hỏi của bạn:** không có câu hỏi kiến thức.
+
+**Để sau:**
+- Sửa `services/invoice/.env` thành `PORT=8081`, tạo `services/bff/.env` từ `.env.example`.
+- Sửa tên hàng 07 và 08 trong `commit-specs.md` theo message thật (main session làm, planner không sửa `.claude/`).
+- Commit 10: thêm BOM Spring Cloud + starter gateway, route sang `invoice`.
+- Chưa test thứ tự chính xác giữa `.env`, `einvoice-common-dev.yaml` và `application-<profile>.yaml` của service.
+
 ## Ôn lại nhanh trước buổi sau
+
+- Vì sao file chung trong `libs/common-web` tên `einvoice-common.yaml` mà không phải `application.yaml`?
+- Key có ở cả `einvoice-common.yaml` và `application.yaml` của service: giá trị nào thắng? Vậy file chung được chứa key gì?
+- `server.servlet.context-path: /api` khác `addPathPrefix` ở đâu? Vì sao service nội bộ không có `/api`?
 
 - Vì sao `einvoice.app.name: ${APP_NAME:}` có dấu `:`? Bỏ đi thì lỗi khác thế nào?
 - Thiếu `@Validated` hoặc `spring-boot-starter-validation` thì sao?

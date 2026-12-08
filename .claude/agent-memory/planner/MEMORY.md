@@ -25,3 +25,8 @@ Durable lessons for planning this repo. Short lines. Not per-commit plans.
 - Verified 2026-12-08: spring-boot-docker-compose service connections cover mongo/postgres/redis, NOT Kafka or Keycloak; skipped in tests by default.
 - Mode docs: main may ask to fill "Quyết định chờ lưu" in PLAN.md; planner rules forbid it, so return draft entries for main to paste. Also fill the previous row's hash from git log.
 - Boot 4.2.0 packages (verified by build, commit 07): ValidationAutoConfiguration in org.springframework.boot.validation.autoconfigure (jar spring-boot-validation); ApplicationContextRunner in org.springframework.boot.test.context.runner.
+- Verified 2026-12-08 (Boot 4.2.0): spring.config.import of classpath yaml also loads its -<profile> variant; nested imports OK; IMPORTED file BEATS the importing application.yaml, so shared yaml must hold only keys services never set.
+- Verified 2026-12-08: Spring Cloud 2026.0.0 fits Boot 4.2.x (2025.1.x stops <4.2); gateway starter spring-cloud-starter-gateway-server-webmvc, routes under spring.cloud.gateway.server.webmvc.routes; with server.servlet.context-path, Path predicates ignore it, add StripContextPath filter first.
+- NestJS ports (HEAD): bff 8080, bff-mobile 8081, invoice 3001, product 3002, user-access 3003, authorizer 3004, pdf 3005, media 3006, grpc 5100/5101. d7e7816 had only apps bff + api.
+- Verified by test (commit 08): spring.profiles.default inside an imported classpath yaml works; its -dev variant loads.
+- Mode docs: insert sections by anchoring on the NEXT heading (text lands at end of previous section); fill previous lesson's "(chờ commit)" hash too.

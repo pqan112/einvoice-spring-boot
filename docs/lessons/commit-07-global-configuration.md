@@ -1,6 +1,6 @@
 # Commit 07 — cấu hình có kiểu, profile và file `.env`
 
-- **Commit:** (chờ commit)
+- **Commit:** aeb2eb3
 - **Kiến thức:** [Thuật ngữ](../spring/03-configuration.md#thuật-ngữ-đọc-trước) · [So sánh NestJS](../spring/03-configuration.md#so-sánh-với-bản-nestjs) · [Implementation (commit 07)](../spring/03-configuration.md#implementation-commit-07) · [Common mistakes](../spring/03-configuration.md#common-mistakes)
 
 ## Mục tiêu

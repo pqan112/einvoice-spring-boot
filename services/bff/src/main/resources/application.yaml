@@ -1,0 +1,10 @@
+spring:
+  application:
+    name: bff
+  config:
+    import: classpath:einvoice-common.yaml
+
+server:
+  port: ${PORT:8080}
+  servlet:
+    context-path: /api
