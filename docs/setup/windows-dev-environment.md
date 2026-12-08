@@ -158,3 +158,27 @@ git --version
 ```
 
 Từ commit 03: `.\gradlew.bat --version` in ra Gradle và JVM 25.
+
+Từ commit 05: `git config core.hooksPath` in ra `.githooks` (xem mục 5).
+
+## 5. Git hook (từ commit 05)
+
+Repo có hook `.githooks/pre-commit`. Nó format file Java đang stage bằng Spotless, rồi làm mới graphify và memorygraph. Xem [Implementation (commit 05)](../spring/02-gradle-multi-module.md#implementation-commit-05).
+
+Mỗi bản clone chạy **1 lần** (Git Bash hoặc PowerShell, tại gốc repo):
+
+```bash
+git config core.hooksPath .githooks
+git config core.hooksPath                  # kiểm tra: in ra .githooks
+```
+
+Đặt exec bit cho hook (cần cho Linux/macOS/WSL; Windows không kiểm tra bit này). Chạy trước khi commit hook lần đầu:
+
+```bash
+git add --chmod=+x .githooks/pre-commit
+git ls-files -s .githooks/pre-commit       # cột đầu phải là 100755
+```
+
+- Hook chạy cả khi commit từ IntelliJ / VS Code, vì IDE gọi `git.exe`. IDE phải thấy `JAVA_HOME`; nếu không, `./gradlew` trong hook lỗi và commit bị chặn.
+- Không có `.venv` hoặc lệnh `memorygraph` thì hook chỉ in cảnh báo, không chặn commit.
+- Không chạy `graphify hook install`: lệnh đó ghi vào `.git/hooks`, mà git bỏ qua thư mục này khi đã đặt `core.hooksPath`.

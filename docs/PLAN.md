@@ -4,13 +4,14 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** 04 — xong code, chờ bạn commit.
-- **Commit tiếp theo:** 05 — git hooks + Spotless format.
+- **Commit đang làm:** 05 — xong code, chờ bạn commit.
+- **Commit tiếp theo:** 06 — commitlint cho commit-msg (thêm hook `commit-msg` vào `.githooks/`).
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
 
+- 2026-12-08 — **Spotless + git hook (commit 05)** (tags: `einvoice-spring`, `decision`): Spotless 8.12.0 áp trong `java-conventions`, `palantirJavaFormat()` không ghim version (theo Spotless), chỉ format Java viết tay `src/*/java/**`, loại `build/`, `generated/`, `generated-sources/`; `.kts` để commit 57. Hook tracked ở `.githooks/`, cài tay `git config core.hooksPath .githooks` (không task Gradle). Lỗi format CHẶN commit; graphify (timeout 120) và memorygraph export (timeout 30) chỉ cảnh báo. Bỏ qua Gradle khi không có Java staged (đã đo: tiết kiệm ~2.6s). Lý do: đơn giản, không cần Node/plugin hook. Pitfall: `graphify hook install` ghi vào `.git/hooks` bị bỏ qua khi có `core.hooksPath`; python đọc JSON memorygraph cần `encoding="utf-8"` trên Windows; `python` trần treo vì đọc stdin. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Agents: planner (Opus) + coder (Sonnet)** (tags: `einvoice-spring`, `decision`): REPLACES "agents = main session codes, reviewer + researcher subagents" (id 480bc715, đánh dấu `invalidated`). Main session điều phối + giảng bài (mẫu trong docs Claude Code: subagent trả về main, main chuyển ngữ cảnh cho con sau): main → `planner` lấy plan → bạn duyệt → main → `coder` (plan + quyết định trong chat) → sửa bằng `SendMessage` cùng coder. Mỗi con có `MEMORY.md` riêng (`memory: project`). Không dùng handoff file, không lồng planner → coder. Sau khi code xong, main gửi diff + câu hỏi/quyết định trong chat cho cùng `planner` (`SendMessage`) để viết docs (`docs/lessons`, `docs/spring`, `docs/PLAN.md`); planner chỉ được ghi dưới `docs/`. Bỏ `code-reviewer` (xoá `.claude/agents/code-reviewer.md`): đang học, đỡ tốn token. Main chỉ giảng khái niệm, đối chiếu plan/chat/diff, trả lời, đề xuất commit message. Lý do: học multi-agent; Opus cho plan, Sonnet rẻ hơn cho code; theo best practice docs. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **BOM Spring Boot** (tags: `einvoice-spring`, `decision`): dùng plugin `io.spring.dependency-management` 1.1.7 (version trong `gradle/libs.versions.toml`), không dùng `platform(...)`. Lý do: giống Initializr, đổi version bằng 1 property, `platform` phải khai báo riêng cho `developmentOnly`/`annotationProcessor`. Xem lại ở commit 57. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Pitfall: Initializr sinh application.yaml sai cú pháp** (tags: `einvoice-spring`, `pitfall`): file `.yaml` chứa `spring.application.name=invoice` (cú pháp properties), YAML bỏ qua im lặng. Kiểm tra `[tên-app]` trong log. Chưa lưu: MCP memorygraph không kết nối.
@@ -26,8 +27,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 01 | `chore/setup: setup venv, graphify, CLAUDE.md, rules, skills, agents` | ✅ | [C01](lessons/commit-01-setup-tooling.md) | 3526416 |
 | 02 | `docs/gradle: add Gradle basics lesson` | ✅ | [C02](lessons/commit-02-gradle-basics.md) · [02](spring/02-gradle-multi-module.md) | 3526416 |
 | 03 | `chore/init: init Gradle multi-module with Spring Boot` | ✅ | [C03](lessons/commit-03-init-gradle-multi-module.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-03) | b70957d |
-| 04 | `chore/setup: add build-logic convention plugins and common-web lib` | ✅ | [C04](lessons/commit-04-build-logic-convention-plugins.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-04) | (chờ commit) |
-| 05 | `chore/setup: setup git hooks and Spotless format` | ⬜ |  | |
+| 04 | `chore/setup: add build-logic convention plugins and common-web lib` | ✅ | [C04](lessons/commit-04-build-logic-convention-plugins.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-04) | 496f08d |
+| 05 | `chore/setup: setup git hooks and Spotless format` | ✅ | [C05](lessons/commit-05-git-hooks-spotless.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-05) | (chờ commit) |
 | 06 | `chore/setup: setup commitlint for commit-msg` | ⬜ |  | |
 | 07 | `chore/setup: setup global configuration` | ⬜ |  | |
 | 08 | `chore/setup: create base configuration across services` | ⬜ |  | |
@@ -126,7 +127,34 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 **Để sau:** xoá thư mục rỗng `invoice/` ở gốc; commit 11 đưa code thật vào `common-web`; kiểm output `buildEnvironment`; bài tập 4 (`api` vs `implementation`) làm được khi lib có code.
 
+### 2026-12-08 — Commit 05 (Spotless + git hook)
+
+**Đã làm:** Spotless 8.12.0 (palantir-java-format) trong `java-conventions`, nên `./gradlew build` kiểm format qua `spotlessCheck`. Thêm hook `.githooks/pre-commit`: format file Java đang stage, chặn khi lỗi; graphify (`timeout 120`) và memorygraph export (`timeout 30`) chỉ cảnh báo. Thêm `.githooks/filter-memories.py`, lọc theo tag `einvoice-spring`. Code Java có sẵn không cần format lại. `./gradlew build` xanh.
+
+**Quyết định quan trọng:**
+- Không ghi version palantir: Spotless quyết định.
+- Chỉ format Java viết tay trong `src/`, bỏ `build/` và code sinh ra (bạn yêu cầu).
+- Format `.kts` để commit 57.
+- Cài hook bằng tay (`git config core.hooksPath .githooks`), không có task `installGitHooks`.
+- Lỗi format chặn commit; graphify/memorygraph lỗi thì không chặn và không `git add` output.
+- Bỏ qua Gradle khi không có file Java stage (đã đo: ~2.6s so với ~0s). Không kiểm tra mtime cho memorygraph.
+
+**Câu hỏi của bạn:** có format code sinh ra không? → không, [doc 02](spring/02-gradle-multi-module.md#q-có-format-cả-code-sinh-ra-không-câu-hỏi-của-bạn-trong-buổi-học).
+
+**Để sau:**
+- Chạy `git config core.hooksPath .githooks` + `git add --chmod=+x .githooks/pre-commit`.
+- Kiểm nhánh "có file Java stage" của hook khi commit commit 05.
+- Xoá thư mục rỗng `services/invoice/src/main/java/generated/` và `invoice/` ở gốc.
+- Thử palantir với record/sealed/pattern `switch` khi có code (commit 12+).
+- Format `.kts` ở commit 57.
+
 ## Ôn lại nhanh trước buổi sau
+
+- `spotlessCheck` và `spotlessApply` khác nhau thế nào? Vì sao `./gradlew build` fail khi format sai (`check` → `spotlessCheck`)?
+- `core.hooksPath` làm gì? Vì sao không để hook trong `.git/hooks`?
+- Vì sao hook dừng khi file Java vừa có phần staged vừa có phần unstaged?
+- Vì sao loại `build/` và `generated/` khỏi `target` của Spotless?
+- Vì sao lỗi format chặn commit, còn graphify/memorygraph chỉ cảnh báo? `timeout` trả mã gì khi hết giờ?
 
 - Vì sao `build-logic/build.gradle.kts` phải khai jar plugin Spring, trong khi convention plugin chỉ ghi `id("org.springframework.boot")`?
 - `spring-library` khác `spring-service` ở đâu? Vì sao lib không áp plugin Boot?

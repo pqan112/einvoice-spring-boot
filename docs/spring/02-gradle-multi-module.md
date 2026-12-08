@@ -1,6 +1,6 @@
 # Gradle và multi-module
 
-> Commit 02 viết phần lý thuyết và bài tập. Commit 03 (init) và 04 (build-logic) bổ sung code thật của repo.
+> Commit 02 viết phần lý thuyết và bài tập. Commit 03 (init), 04 (build-logic) và 05 (Spotless + git hook) bổ sung code thật của repo.
 
 ## Thuật ngữ (đọc trước)
 
@@ -24,6 +24,14 @@
 - **(commit 04) `kotlin-dsl`:** plugin của Gradle dùng trong `build-logic/build.gradle.kts` để biên dịch các file `.gradle.kts` ở trên. Không ghi version, Gradle tự chọn bản đi kèm.
 - **(commit 04) `java-library`:** plugin `java` cộng thêm configuration `api`. Dùng cho lib chung (xem [Dependency configuration](#dependency-configuration)).
 - **(commit 04) Project dependency:** `implementation(project(":libs:common-web"))`: module này dùng module kia trong cùng build, không qua Maven Central. Giống `"@common/web": "workspace:*"` trong pnpm.
+- **(commit 05) Formatter:** công cụ sắp lại khoảng trắng, xuống dòng, thứ tự import cho đúng 1 kiểu chung. Không đổi logic. Giống Prettier.
+- **(commit 05) Spotless:** plugin Gradle (`com.diffplug.spotless`) gọi formatter. Nó thêm 2 task: `spotlessCheck` (chỉ kiểm tra, sai thì fail) và `spotlessApply` (sửa file). Giống `prettier --check` và `prettier --write`.
+- **(commit 05) palantir-java-format:** 1 kiểu format Java (thụt lề 4 cách, dòng tối đa 120 ký tự), dựa trên google-java-format. Spotless tải nó lúc chạy, không cần khai báo dependency.
+- **(commit 05) Step (của Spotless):** 1 bước xử lý file trong khối `java { }`, ví dụ `palantirJavaFormat()`, `removeUnusedImports()`. Các bước chạy lần lượt.
+- **(commit 05) Git hook:** script git tự chạy ở 1 thời điểm, ví dụ `pre-commit` chạy trước khi tạo commit. Script trả về mã khác 0 thì commit bị huỷ. Giống husky bên Node.
+- **(commit 05) `core.hooksPath`:** cấu hình git cho biết thư mục chứa hook. Mặc định là `.git/hooks` (không được commit). Đặt thành `.githooks` (thư mục có trong repo) thì mọi người dùng chung 1 bộ hook. Mỗi bản clone phải đặt 1 lần.
+- **(commit 05) Staged / unstaged:** `git add` đưa thay đổi vào **staging area** (khu "chờ commit"). Thay đổi đã `git add` là staged, chưa `git add` là unstaged. 1 file có thể vừa có phần staged vừa có phần unstaged (stage một phần).
+- **(commit 05) Exec bit:** cờ "file này chạy được" trên Linux/macOS. Hook thiếu cờ này thì git bỏ qua. Windows không kiểm tra cờ này.
 
 ## What I learned
 
@@ -42,6 +50,8 @@ Gradle xây 1 **đồ thị task** (task graph) rồi chỉ chạy task có inpu
 | `nx run invoice:build`                     | `./gradlew :services:invoice:build`                        |
 | `nx affected` + Nx cache                   | up-to-date check + build cache                             |
 | `.nvmrc`                                   | Java toolchain + Gradle wrapper                            |
+| (commit 05) Prettier + ESLint, `lint-staged` | Spotless (`spotlessApply`), hook `.githooks/pre-commit` |
+| (commit 05) husky (`.husky/`)             | `git config core.hooksPath .githooks`                    |
 
 ## Core concept
 
@@ -428,6 +438,150 @@ Lib mới (tên bắt đầu bằng `common-`, tránh trùng tên với service)
 
 Chỉ sửa đúng các file trên. Không cần sửa `build-logic/` hay catalog.
 
+## Implementation (commit 05)
+
+Commit 05 thêm format code bằng Spotless vào `java-conventions` và 1 git hook `pre-commit` có trong repo.
+
+```text
+gradle/libs.versions.toml ── spotless = "8.12.0", library spotless-gradle-plugin
+build-logic/build.gradle.kts ── implementation(libs.spotless.gradle.plugin)
+java-conventions ── id("com.diffplug.spotless") + spotless { java { ... } }
+   └─ áp qua spring-service / spring-library ─► mọi module có spotlessCheck, spotlessApply
+check ──dependsOn──► spotlessCheck     (nên ./gradlew build kiểm format)
+git commit ─► .githooks/pre-commit ─► spotlessApply (chặn khi lỗi) ─► graphify, memorygraph (chỉ cảnh báo)
+```
+
+So với bản NestJS (`D:\workspace\einvoice`, commit `b694648 add lint-staged and husky`):
+
+| NestJS                                                                 | Repo này                                                         |
+| ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `.prettierrc`, `eslint.config.mjs`                                     | khối `spotless { java { ... } }` trong `java-conventions.gradle.kts` |
+| `package.json` `"lint-staged": { "*.{ts,js}": ["eslint --fix", "prettier --write"] }` | phần đầu `.githooks/pre-commit`: `spotlessApply` + `git add` file đã stage |
+| `.husky/pre-commit`: `pnpx lint-staged`                                | `.githooks/pre-commit` + `core.hooksPath`                          |
+| hook sau này: `graphify update .`, `memorygraph export` + lọc bằng `node -e`, lỗi thì **huỷ commit**, `git add graphify-out/ memorygraph-out/` | `timeout` + chỉ cảnh báo, lọc bằng `.githooks/filter-memories.py`, **không** `git add` (2 thư mục bị git-ignore) |
+
+### Catalog và build-logic
+
+```toml
+[versions]
+spotless = "8.12.0"
+
+[libraries]
+spotless-gradle-plugin = { module = "com.diffplug.spotless:spotless-plugin-gradle", version.ref = "spotless" }
+```
+
+```kotlin
+// build-logic/build.gradle.kts
+dependencies {
+    implementation(libs.spring.boot.gradle.plugin)
+    implementation(libs.spring.dependency.management.plugin)
+    implementation(libs.spotless.gradle.plugin)   // jar chứa code plugin com.diffplug.spotless
+}
+```
+
+Cùng lý do với commit 04: khối `plugins {}` trong precompiled plugin không ghi được version, nên jar plugin phải là dependency của `build-logic`.
+
+### java-conventions.gradle.kts
+
+```kotlin
+plugins {
+    java
+    id("com.diffplug.spotless")
+}
+
+// Format only hand-written Java under src. Build output and generated code (protobuf, gRPC, OpenAPI) stay untouched.
+spotless {
+    java {
+        target("src/*/java/**/*.java")
+        targetExclude("**/build/**", "**/generated/**", "**/generated-sources/**")
+        palantirJavaFormat()
+        removeUnusedImports()
+        formatAnnotations()
+    }
+}
+```
+
+- `target(...)`: chỉ file Java trong `src/main/java`, `src/test/java`... của module.
+- `targetExclude(...)`: bỏ output build và code sinh ra. Code sinh ra (gRPC từ commit 40, OpenAPI) bị ghi đè mỗi lần generate, nên format nó chỉ tạo diff vô ích.
+- `palantirJavaFormat()` không ghi version: Spotless 8.12.0 dùng palantir 2.103.0. Đổi version Spotless trong catalog là đổi luôn palantir.
+- `removeUnusedImports()`: xoá import không dùng. `formatAnnotations()`: đặt type annotation (ví dụ `@Nullable String`) đúng chỗ.
+- Không có `importOrder()`: palantir đã tự sắp import.
+- Không khai `enforceCheck`. Mặc định là `true`, nên task `check` phụ thuộc `spotlessCheck`. `./gradlew build` (= `assemble` + `check`) vì vậy fail khi format sai.
+- Spotless tự chọn tên task theo khối: khối `java` sinh `spotlessJava`, `spotlessJavaCheck`, `spotlessJavaApply`. Task gộp là `spotlessCheck` / `spotlessApply`.
+
+Lỗi khi format sai (đã thử ở buổi học):
+
+```text
+> Task :services:invoice:spotlessJavaCheck FAILED
+```
+
+Sửa bằng `./gradlew spotlessApply` rồi build lại.
+
+### .githooks/pre-commit
+
+```sh
+staged=$(git diff --cached --name-only --diff-filter=ACMR -- '*.java')
+
+if [ -n "$staged" ]; then
+    partial=$(for f in $staged; do git diff --name-only -- "$f"; done)
+    if [ -n "$partial" ]; then
+        echo "pre-commit: these staged Java files also have unstaged changes:" >&2
+        ...
+        exit 1
+    fi
+    ./gradlew spotlessApply -q || {
+        echo "pre-commit: spotlessApply failed, commit blocked." >&2
+        exit 1
+    }
+    git add -- $staged
+fi
+
+if [ -x .venv/Scripts/graphify ]; then
+    timeout 120 .venv/Scripts/graphify update . >/dev/null 2>&1 \
+        || echo "pre-commit: warning, graphify update failed or timed out (not blocking)." >&2
+...
+if command -v memorygraph >/dev/null 2>&1; then
+    { timeout 30 memorygraph export --format json --output memorygraph-out/memories.json >/dev/null 2>&1 \
+        && .venv/Scripts/python.exe .githooks/filter-memories.py memorygraph-out/memories.json; } \
+        || echo "pre-commit: warning, memorygraph export failed or timed out (not blocking)." >&2
+...
+exit 0
+```
+
+- `--diff-filter=ACMR`: chỉ file Added/Copied/Modified/Renamed. File bị xoá không cần format.
+- **Chặn khi file stage một phần.** `spotlessApply` format cả file trên đĩa. `git add` sau đó sẽ stage luôn phần bạn cố ý chưa stage.
+- **Chỉ `git add` đúng file đã stage.** `spotlessApply` chạy trên cả project; file khác bị format (nếu có) vẫn nằm ở dạng unstaged để bạn tự xem.
+- Không có file Java stage thì bỏ qua Gradle. Đã đo: `spotlessApply` khi daemon đã chạy mất khoảng 2.6s, còn bước kiểm tra danh sách file gần 0s. Lần đầu tải plugin mất khoảng 1 phút 53 giây.
+- `timeout` (GNU coreutils, có sẵn trong Git Bash): hết giờ thì dừng lệnh, mã thoát 124 → in cảnh báo.
+- Hook luôn kết thúc bằng `exit 0`. Chỉ lỗi format (hoặc file stage một phần) mới chặn commit.
+
+### .githooks/filter-memories.py
+
+memorygraph lưu DB **chung** cho mọi project (`~/.memorygraph`). Script lọc bản export chỉ còn memory của repo này:
+
+```python
+PROJECT_TAG = "einvoice-spring"
+
+def filter_export(export: Json) -> Json:
+    memories = [m for m in export.get("memories", []) if PROJECT_TAG in m.get("tags", [])]
+    kept_ids = {m["id"] for m in memories}
+    relationships = [r for r in export.get("relationships", [])
+                     if r["from_memory_id"] in kept_ids and r["to_memory_id"] in kept_ids]
+    filtered = {k: v for k, v in export.items() if k != "export_date"}   # bỏ field đổi mỗi lần export
+    ...
+```
+
+Đọc/ghi bằng `encoding="utf-8"` (memory có tiếng Việt; Windows mặc định không phải UTF-8).
+
+### Q: Có format cả code sinh ra không? (câu hỏi của bạn trong buổi học)
+
+**Không.** Chỉ format Java viết tay trong `src/`.
+
+- `target("src/*/java/**/*.java")` giới hạn trong source của module.
+- `targetExclude("**/build/**", "**/generated/**", "**/generated-sources/**")` bỏ output build và code do tool sinh ra (protobuf/gRPC ở commit 40, client OpenAPI nếu có).
+- Lý do: code sinh ra bị ghi đè mỗi lần generate. Format nó tốn thời gian, tạo diff vô ích, và `spotlessCheck` sẽ fail vì lỗi không phải của bạn.
+- Đã thử: đặt file format sai dưới `build/` và `src/main/java/generated/`, Spotless không động tới.
+
 ## Lệnh hay dùng
 
 ```bash
@@ -442,6 +596,8 @@ Chỉ sửa đúng các file trên. Không cần sửa `build-logic/` hay catalo
 ./gradlew :services:invoice:dependencies --configuration runtimeClasspath  # cây thư viện
 ./gradlew build --dry-run                            # xem task sẽ chạy, không chạy
 ./gradlew --stop                                     # tắt daemon
+./gradlew spotlessCheck                              # (commit 05) kiểm format, sai thì fail
+./gradlew spotlessApply                              # (commit 05) sửa format
 ```
 
 PowerShell dùng `.\gradlew.bat` thay `./gradlew`.
@@ -459,6 +615,11 @@ PowerShell dùng `.\gradlew.bat` thay `./gradlew`.
 - (commit 04) Ghi `version` hoặc dùng `libs.plugins...` trong khối `plugins {}` của precompiled plugin: không được. Version lấy từ dependency của `build-logic/build.gradle.kts`.
 - (commit 04) Áp plugin Boot cho lib: lib sinh thêm `bootJar` không cần thiết. Lib chỉ lấy BOM.
 - (commit 04) Áp `java-conventions` một mình: `junit-platform-launcher` không có version (BOM do plugin spring-\* thêm). Luôn dùng `spring-service` hoặc `spring-library`.
+- (commit 05) Quên chạy `git config core.hooksPath .githooks` sau khi clone: hook không bao giờ chạy, không báo lỗi gì.
+- (commit 05) Dùng `graphify hook install`: nó ghi vào `.git/hooks`, mà git bỏ qua thư mục này khi đã đặt `core.hooksPath`.
+- (commit 05) Gọi `python` không kèm file script trong hook: Python đọc stdin và treo commit.
+- (commit 05) Đọc JSON có tiếng Việt trên Windows mà không ghi `encoding="utf-8"`: lỗi decode hoặc hỏng chữ.
+- (commit 05) Format code bằng IDE (Eclipse formatter của `redhat.java`) rồi commit: kiểu khác palantir. Chạy `./gradlew spotlessApply`.
 
 ## Interview questions
 
@@ -466,6 +627,8 @@ PowerShell dùng `.\gradlew.bat` thay `./gradlew`.
 - 3 pha của Gradle build là gì? Code ở pha nào chạy mỗi lần build?
 - Vì sao nên commit Gradle wrapper vào repo?
 - BOM giải quyết vấn đề gì?
+- (commit 05) `spotlessCheck` khác `spotlessApply` thế nào? Vì sao `./gradlew build` fail khi format sai?
+- (commit 05) Vì sao hook dùng `core.hooksPath` thay cho `.git/hooks`?
 
 ## Things I should remember
 
