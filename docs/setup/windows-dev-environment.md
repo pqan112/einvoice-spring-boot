@@ -88,9 +88,15 @@ Gradle không cần cài: dùng `./gradlew` (Git Bash) hoặc `.\gradlew.bat` (P
 | Gradle for Java                                                                | `vscjava.vscode-gradle`           |
 | Container Tools (Docker)                                                       | `ms-azuretools.vscode-containers` |
 | EditorConfig                                                                   | `editorconfig.editorconfig`       |
+| YAML (`application.yaml`, docker-compose)                                      | `redhat.vscode-yaml`              |
+| Even Better TOML (`gradle/libs.versions.toml`)                                 | `tamasfe.even-better-toml`        |
 | vscode-proto3 (file `.proto`, từ commit 40)                                    | `zxh404.vscode-proto3`            |
 
 Cài nhanh: `code --install-extension vscjava.vscode-java-pack` (lặp lại cho từng ID).
+
+- **Devin / editor fork của VS Code:** cùng ID, cài từ Open VSX. Không thấy thì tìm trên open-vsx.org.
+- **Format Java:** `redhat.java` format theo kiểu Eclipse, khác palantir-java-format. Từ commit 05, chuẩn là `./gradlew spotlessApply`, không phải format của IDE.
+- **`.gradle.kts`:** extension VS Code chỉ check Kotlin DSL một phần. Lỗi thật xem ở `./gradlew build`.
 
 ### Plugin IntelliJ IDEA
 

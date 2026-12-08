@@ -4,13 +4,15 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** không (01 + 02 đã commit chung trong 3526416; thêm Q&A + đáp án bài tập Gradle, chờ commit)
-- **Commit tiếp theo:** 03 — init Gradle multi-module. JDK 25 đã cài. Project mẫu Initializr (Boot 4.2.0, Gradle 9.9.3, YAML) đang ở `invoice/`, commit 03 sẽ chuyển vào đúng chỗ.
+- **Commit đang làm:** 03 — xong code, chờ bạn commit.
+- **Commit tiếp theo:** 04 — build-logic convention plugins + `libs/` rỗng.
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
 
+- 2026-12-08 — **BOM Spring Boot** (tags: `einvoice-spring`, `decision`): dùng plugin `io.spring.dependency-management` 1.1.7 (version trong `gradle/libs.versions.toml`), không dùng `platform(...)`. Lý do: giống Initializr, đổi version bằng 1 property, `platform` phải khai báo riêng cho `developmentOnly`/`annotationProcessor`. Xem lại ở commit 57. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Pitfall: Initializr sinh application.yaml sai cú pháp** (tags: `einvoice-spring`, `pitfall`): file `.yaml` chứa `spring.application.name=invoice` (cú pháp properties), YAML bỏ qua im lặng. Kiểm tra `[tên-app]` trong log. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **HTTP client nội bộ** (tags: `einvoice-spring`, `decision`): mọi lời gọi HTTP giữa service dùng `@HttpExchange` (interface + DTO record trong `libs/`). `RestClient` chỉ để cấu hình chung (base URL, timeout, header, interceptor) trong `libs/common-http`. Gọi `RestClient` trực tiếp chỉ khi có ngoại lệ thật (stream file lớn, URL ghép lúc chạy), kèm comment lý do. Dịch vụ ngoài (Stripe, Cloudinary) dùng SDK chính thức. Không dùng OpenFeign. Lý do: path và kiểu dữ liệu viết 1 lần, compiler kiểm tra, code đồng nhất. Chưa lưu vì MCP memorygraph không kết nối trong phiên này. Rule đã ghi ở `.claude/rules/coding.md`.
 
 ## Roadmap
@@ -19,7 +21,7 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | --- | --- | --- | --- | --- |
 | 01 | `chore/setup: setup venv, graphify, CLAUDE.md, rules, skills, agents` | ✅ | [C01](lessons/commit-01-setup-tooling.md) | 3526416 |
 | 02 | `docs/gradle: add Gradle basics lesson` | ✅ | [C02](lessons/commit-02-gradle-basics.md) · [02](spring/02-gradle-multi-module.md) | 3526416 |
-| 03 | `chore/init: init Gradle multi-module with Spring Boot` | ⬜ |  | |
+| 03 | `chore/init: init Gradle multi-module with Spring Boot` | ✅ | [C03](lessons/commit-03-init-gradle-multi-module.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-03) | (chờ commit) |
 | 04 | `chore/setup: generate common libraries and build-logic convention plugins` | ⬜ |  | |
 | 05 | `chore/setup: setup git hooks and Spotless format` | ⬜ |  | |
 | 06 | `chore/setup: setup commitlint for commit-msg` | ⬜ |  | |
@@ -100,7 +102,21 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 **Để sau:** làm bài tập Gradle sau khi cài JDK.
 
+### 2026-12-08 — Commit 03 (init Gradle multi-module)
+
+**Đã làm:** wrapper lên gốc, `settings.gradle.kts`, `libs.versions.toml` (Boot 4.2.0), `services/invoice` chạy được (`bootRun`, port 8080, devtools), test `contextLoads`.
+
+**Quyết định quan trọng:** BOM qua plugin dependency-management; chưa có root `build.gradle.kts`; bỏ `group`/`version` của project mẫu (jar thành `invoice.jar`), đưa vào convention plugin ở commit 04 nếu cần.
+
+**Câu hỏi của bạn:** extension cho Devin → [setup](setup/windows-dev-environment.md#extension-vs-code).
+
+**Để sau:** commit 04 convention plugins; commit 57 cân nhắc `platform(...)` + configuration cache.
+
 ## Ôn lại nhanh trước buổi sau
+
+- `include("services:invoice")` tạo những project nào? (`./gradlew projects`)
+- Vì sao `developmentOnly` cần `platform(...)` riêng nếu không dùng plugin dependency-management?
+- Log `restartedMain` nghĩa là gì?
 
 - 3 pha của Gradle (initialization, configuration, execution).
 - `implementation` khác `api` ở đâu.

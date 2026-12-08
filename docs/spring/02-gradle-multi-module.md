@@ -126,7 +126,13 @@ Không dùng khối `subprojects { }` / `allprojects { }` ở root: nó ghép m�
 - plugin `io.spring.dependency-management` (cách cũ, phổ biến trong ví dụ trên mạng);
 - `implementation(platform(SpringBootPlugin.BOM_COORDINATES))` (dùng tính năng platform có sẵn của Gradle).
 
-Repo này chọn ở commit 03 sau khi kiểm tra docs bản Boot đang dùng.
+**Commit 03 chọn plugin `io.spring.dependency-management` 1.1.7.** Lý do:
+
+- Initializr sinh đúng cách này, ví dụ trên mạng cũng dùng cách này.
+- Đổi 1 version chỉ cần 1 dòng: `extra["slf4j.version"] = "..."`.
+- Ít bẫy hơn. Với `platform(...)`, BOM chỉ áp cho configuration khai báo nó và các configuration kế thừa nó. `developmentOnly` và `annotationProcessor` **không** kế thừa `implementation`, nên mỗi chỗ phải thêm `platform(...)` riêng. Quên thì Gradle báo thiếu version.
+
+Đánh đổi: docs Boot 4.2 nói `platform` "likely faster builds". Có thể đổi ở commit 57 (optimize build).
 
 ## Tạo project Gradle mới (khi chưa có `gradlew`)
 
@@ -187,6 +193,73 @@ Initializr sinh **1 project đơn**. Repo này là multi-module, nên commit 03 
 
 Commit cả `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar` và `gradle-wrapper.properties` (`.gitignore` đã giữ lại file jar này).
 
+## Implementation (commit 03)
+
+Project mẫu Initializr (`invoice/`, 1 project đơn) được tách thành multi-module:
+
+```text
+einvoice-spring-boot/
+├── settings.gradle.kts              # tên build, repository chung, include module
+├── gradle/
+│   ├── libs.versions.toml           # version Boot + plugin
+│   └── wrapper/                     # Gradle 9.9.3
+├── gradlew, gradlew.bat
+└── services/invoice/
+    ├── build.gradle.kts
+    └── src/main/java/com/einvoice/invoice/InvoiceApplication.java
+```
+
+Không có `build.gradle.kts` ở gốc. Root project chỉ là "khung", không có code. Khi nhiều module cùng dùng 1 plugin, convention plugin (commit 04) sẽ gom cấu hình lại.
+
+### settings.gradle.kts
+
+```kotlin
+rootProject.name = "einvoice-spring-boot"
+
+dependencyResolutionManagement {
+    repositories {
+        mavenCentral()
+    }
+}
+
+include("services:invoice")
+```
+
+- `include("services:invoice")`: dấu `:` thay cho `/`. Gradle tạo 2 project: `:services` (thư mục cha, rỗng) và `:services:invoice`. Xem bằng `./gradlew projects`.
+- `dependencyResolutionManagement`: khai báo `mavenCentral()` 1 lần cho mọi module, thay vì khối `repositories { }` trong từng `build.gradle.kts`.
+
+### gradle/libs.versions.toml
+
+```toml
+[versions]
+spring-boot = "4.2.0"
+spring-dependency-management = "1.1.7"
+
+[plugins]
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "spring-dependency-management" }
+```
+
+Chưa có `[libraries]`: các starter Spring lấy version từ BOM, nên ghi thẳng `"org.springframework.boot:spring-boot-starter-webmvc"` là đủ. Catalog **không** dùng được trong `settings.gradle.kts`, chỉ trong `build.gradle.kts`.
+
+### services/invoice/build.gradle.kts
+
+```kotlin
+plugins {
+    java
+    alias(libs.plugins.spring.boot)                       // "-" trong toml thành "."
+    alias(libs.plugins.spring.dependency.management)
+}
+```
+
+So với file Initializr: `id("org.springframework.boot") version "4.2.0"` đổi thành `alias(...)`, khối `repositories` chuyển lên settings, `group`/`version` bỏ (service không publish jar lên đâu).
+
+### Kiểm tra version (2026-12-08)
+
+- start.spring.io mặc định Boot 4.2.0.
+- Boot 4.2 chạy với Gradle 8.14+ hoặc 9.x, Java 17–27.
+- Boot 4 dùng `spring-boot-starter-webmvc` / `spring-boot-starter-webmvc-test`. `spring-boot-starter-web` đã deprecated.
+
 ## Lệnh hay dùng
 
 ```bash
@@ -212,6 +285,8 @@ PowerShell dùng `.\gradlew.bat` thay `./gradlew`.
 - Dùng `api` khắp nơi: module nào cũng thấy mọi thư viện, build lại nhiều hơn.
 - Làm việc nặng ở pha configuration (đọc file, gọi mạng ngoài task).
 - Copy cấu hình giống nhau vào từng `build.gradle.kts` thay vì convention plugin.
+- (commit 03) Ghi cú pháp properties vào file `.yaml`: `spring.application.name=invoice` trong `application.yaml` không lỗi, nhưng YAML đọc cả dòng thành 1 chuỗi, nên tên app không được set. Initializr bản này sinh ra đúng lỗi đó. Dấu hiệu: log thiếu `[invoice]` sau PID.
+- (commit 03) Để `gradlew` trong thư mục service: mỗi module 1 wrapper → lệch bản Gradle. Repo chỉ có 1 wrapper ở gốc.
 
 ## Interview questions
 
