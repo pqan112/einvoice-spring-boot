@@ -19,6 +19,11 @@
 - **Daemon:** tiến trình Gradle chạy nền, giữ JVM ấm để lần build sau nhanh hơn.
 - **Toolchain:** khai báo "biên dịch bằng Java 25". Gradle tìm JDK 25 trên máy, không phụ thuộc JDK đang chạy Gradle.
 - **Build cache / configuration cache:** lưu kết quả task và kết quả bước cấu hình để không làm lại. Giống cache của Nx.
+- **(commit 04) Included build:** 1 build Gradle riêng nằm trong repo (ở đây `build-logic/`), build chính "mượn" plugin từ nó qua `pluginManagement { includeBuild("build-logic") }`. Giống 1 package nội bộ chứa config ESLint/tsconfig dùng chung trong monorepo.
+- **(commit 04) Precompiled script plugin:** file `<tên>.gradle.kts` trong `build-logic/src/main/kotlin/`. Gradle biên dịch nó thành plugin, tên file thành id: `spring-service.gradle.kts` → `id("spring-service")`.
+- **(commit 04) `kotlin-dsl`:** plugin của Gradle dùng trong `build-logic/build.gradle.kts` để biên dịch các file `.gradle.kts` ở trên. Không ghi version, Gradle tự chọn bản đi kèm.
+- **(commit 04) `java-library`:** plugin `java` cộng thêm configuration `api`. Dùng cho lib chung (xem [Dependency configuration](#dependency-configuration)).
+- **(commit 04) Project dependency:** `implementation(project(":libs:common-web"))`: module này dùng module kia trong cùng build, không qua Maven Central. Giống `"@common/web": "workspace:*"` trong pnpm.
 
 ## What I learned
 
@@ -260,6 +265,169 @@ So với file Initializr: `id("org.springframework.boot") version "4.2.0"` đổ
 - Boot 4.2 chạy với Gradle 8.14+ hoặc 9.x, Java 17–27.
 - Boot 4 dùng `spring-boot-starter-webmvc` / `spring-boot-starter-webmvc-test`. `spring-boot-starter-web` đã deprecated.
 
+## Implementation (commit 04)
+
+Commit 04 gom cấu hình lặp lại vào `build-logic/` (3 convention plugin) và tạo lib chung đầu tiên `libs/common-web` (rỗng).
+
+```text
+settings.gradle.kts ── pluginManagement { includeBuild("build-logic") }
+build-logic/ (build riêng, đọc ../gradle/libs.versions.toml)
+  java-conventions ── toolchain Java 25, JUnit Platform, junit-platform-launcher
+  spring-service   ── java-conventions + org.springframework.boot + io.spring.dependency-management
+  spring-library   ── java-conventions + java-library + dependency-management + BOM Boot (không có plugin Boot)
+services/invoice ── id("spring-service") ──implementation──► libs/common-web ── id("spring-library")
+```
+
+So với bản NestJS (`D:\workspace\einvoice`, commit `da10011 generate common libraries`):
+
+| NestJS / Nx                                        | Repo này                                                    |
+| -------------------------------------------------- | ----------------------------------------------------------- |
+| `libs/constants/project.json`, `tsconfig.lib.json` | `libs/common-web/build.gradle.kts` (`id("spring-library")`) |
+| `nx.json` targetDefaults                           | `build-logic/src/main/kotlin/*.gradle.kts`                  |
+| `tsconfig.base.json` paths `@common/...`           | `implementation(project(":libs:common-web"))`               |
+| bản NestJS sau này có 14 lib                       | chỉ tạo lib khi ≥ 2 service dùng; commit 04 tạo 1 lib       |
+
+### settings.gradle.kts
+
+```kotlin
+pluginManagement {
+    includeBuild("build-logic")   // phải là khối đầu tiên trong file
+}
+
+rootProject.name = "einvoice-spring-boot"
+// ... dependencyResolutionManagement như commit 03
+include("services:invoice")
+include("libs:common-web")
+```
+
+### build-logic/
+
+```kotlin
+// build-logic/settings.gradle.kts
+dependencyResolutionManagement {
+    repositories { gradlePluginPortal() }
+    versionCatalogs {
+        create("libs") { from(files("../gradle/libs.versions.toml")) }   // dùng chung catalog với build chính
+    }
+}
+rootProject.name = "build-logic"
+
+// build-logic/build.gradle.kts
+plugins { `kotlin-dsl` }
+
+dependencies {
+    implementation(libs.spring.boot.gradle.plugin)            // jar chứa code plugin org.springframework.boot
+    implementation(libs.spring.dependency.management.plugin)  // jar chứa code plugin io.spring.dependency-management
+}
+```
+
+Vì sao cần 2 dòng `implementation`: trong convention plugin chỉ gọi `id("org.springframework.boot")`, **không** ghi version (precompiled plugin không cho ghi `version`). Gradle tìm code plugin trên classpath của `build-logic`, nên jar plugin phải là dependency của `build-logic`.
+
+Catalog đổi `[plugins]` thành `[libraries]` vì giờ cần **jar** của plugin, không cần id:
+
+```toml
+[libraries]
+spring-boot-gradle-plugin = { module = "org.springframework.boot:spring-boot-gradle-plugin", version.ref = "spring-boot" }
+spring-dependency-management-plugin = { module = "io.spring.gradle:dependency-management-plugin", version.ref = "spring-dependency-management" }
+```
+
+### 3 convention plugin
+
+```kotlin
+// java-conventions.gradle.kts
+plugins { java }
+java { toolchain { languageVersion = JavaLanguageVersion.of(25) } }
+tasks.withType<Test>().configureEach { useJUnitPlatform() }
+dependencies {
+    // Version comes from the Boot BOM, which the spring-* plugins add. Apply this plugin only through them.
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+// spring-service.gradle.kts
+plugins {
+    id("java-conventions")
+    id("org.springframework.boot")
+    id("io.spring.dependency-management")
+}
+
+// spring-library.gradle.kts
+import org.springframework.boot.gradle.plugin.SpringBootPlugin
+
+plugins {
+    id("java-conventions")
+    `java-library`
+    id("io.spring.dependency-management")
+}
+dependencyManagement {
+    imports { mavenBom(SpringBootPlugin.BOM_COORDINATES) }   // BOM Boot, không cần plugin Boot
+}
+```
+
+- `spring-library` **không** áp plugin Boot: plugin Boot tạo task `bootJar` (jar chạy được), lib không cần, và Boot 4.2 không tự tắt nó. Chỉ lấy BOM qua dependency-management.
+- Trong precompiled plugin **không** có biến `libs` type-safe (khối `plugins {}` không đọc được catalog). `libs.` chỉ dùng được ở `build-logic/build.gradle.kts` và `build.gradle.kts` của module.
+
+### services/invoice và libs/common-web
+
+```kotlin
+// services/invoice/build.gradle.kts
+plugins { id("spring-service") }
+
+dependencies {
+    implementation(project(":libs:common-web"))
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    developmentOnly("org.springframework.boot:spring-boot-devtools")
+    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
+}
+
+// libs/common-web/build.gradle.kts
+plugins { id("spring-library") }
+```
+
+Toolchain, `useJUnitPlatform`, `junit-platform-launcher` đã chuyển vào `java-conventions`, nên file của invoice chỉ còn plugin + dependency. Không có `group`/`version` (không publish jar).
+
+### Q: Dùng common-web thì phải build gì? (câu hỏi của bạn trong buổi học)
+
+**Không cần build `common-web` riêng.**
+
+- `invoice` khai `implementation(project(":libs:common-web"))`. Khi build hoặc `bootRun` invoice, Gradle tự chạy task `:libs:common-web:jar` trước (đồ thị task, xem [3 pha của 1 lần build](#3-pha-của-1-lần-build)).
+- Không cần publish, không cần cài gì vào `~/.m2`, không sửa gì khác.
+- Hiện lib rỗng: không có `src/`, nên `:libs:common-web:compileJava` báo `NO-SOURCE`. Code vào từ commit 11 (filter), 12, 13. Khi đó trong invoice chỉ cần `import` class của lib.
+- Lib tự thêm dependency thì chọn:
+  - `api(...)`: kiểu của thư viện đó lộ ra trong hàm/class public của lib, module gọi cũng cần thấy nó;
+  - `implementation(...)`: chỉ dùng bên trong lib. Mặc định chọn cái này.
+
+#### Lệnh thường dùng
+
+PowerShell: thay `./gradlew` bằng `.\gradlew`.
+
+| Lệnh                                                                                                     | Làm gì                                                               |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `./gradlew projects`                                                                                     | liệt kê module: phải thấy `:libs:common-web` và `:services:invoice`  |
+| `./gradlew build`                                                                                        | biên dịch + test mọi module (build-logic tự biên dịch trước)         |
+| `./gradlew :libs:common-web:build`                                                                       | chỉ build lib (thường không cần, xem trên)                           |
+| `./gradlew :services:invoice:bootRun`                                                                    | chạy invoice; Gradle tự build `common-web` trước                     |
+| `./gradlew :services:invoice:test`                                                                       | chạy test của invoice                                                |
+| `./gradlew :services:invoice:dependencies --configuration runtimeClasspath`                              | cây thư viện lúc chạy; thấy dòng `project :libs:common-web`          |
+| `./gradlew :services:invoice:dependencyInsight --dependency common-web --configuration runtimeClasspath` | giải thích vì sao `common-web` có trong classpath của invoice        |
+| `./gradlew :services:invoice:buildEnvironment`                                                           | classpath của build script; thấy plugin đến từ build-logic           |
+| `./gradlew --stop`                                                                                       | dừng Gradle daemon (khi build-logic đổi mà IDE/daemon còn cache cũ)  |
+| `./gradlew build --console=plain`                                                                        | log dạng chữ thường, in từng task (dễ đọc/copy hơn thanh tiến trình) |
+
+#### Công thức thêm module mới
+
+Service mới:
+
+1. Tạo `services/<name>/build.gradle.kts` với `plugins { id("spring-service") }` + khối `dependencies`.
+2. Thêm `include("services:<name>")` vào `settings.gradle.kts`.
+
+Lib mới (tên bắt đầu bằng `common-`, tránh trùng tên với service):
+
+1. Tạo `libs/<name>/build.gradle.kts` với `plugins { id("spring-library") }`.
+2. Thêm `include("libs:<name>")` vào `settings.gradle.kts`.
+3. Module dùng lib thêm `implementation(project(":libs:<name>"))`.
+
+Chỉ sửa đúng các file trên. Không cần sửa `build-logic/` hay catalog.
+
 ## Lệnh hay dùng
 
 ```bash
@@ -287,6 +455,10 @@ PowerShell dùng `.\gradlew.bat` thay `./gradlew`.
 - Copy cấu hình giống nhau vào từng `build.gradle.kts` thay vì convention plugin.
 - (commit 03) Ghi cú pháp properties vào file `.yaml`: `spring.application.name=invoice` trong `application.yaml` không lỗi, nhưng YAML đọc cả dòng thành 1 chuỗi, nên tên app không được set. Initializr bản này sinh ra đúng lỗi đó. Dấu hiệu: log thiếu `[invoice]` sau PID.
 - (commit 03) Để `gradlew` trong thư mục service: mỗi module 1 wrapper → lệch bản Gradle. Repo chỉ có 1 wrapper ở gốc.
+- (commit 04) Đặt `pluginManagement { includeBuild(...) }` sau khối khác trong `settings.gradle.kts`: Gradle báo lỗi, khối này phải đứng đầu.
+- (commit 04) Ghi `version` hoặc dùng `libs.plugins...` trong khối `plugins {}` của precompiled plugin: không được. Version lấy từ dependency của `build-logic/build.gradle.kts`.
+- (commit 04) Áp plugin Boot cho lib: lib sinh thêm `bootJar` không cần thiết. Lib chỉ lấy BOM.
+- (commit 04) Áp `java-conventions` một mình: `junit-platform-launcher` không có version (BOM do plugin spring-\* thêm). Luôn dùng `spring-service` hoặc `spring-library`.
 
 ## Interview questions
 
@@ -326,10 +498,10 @@ Làm sau khi cài JDK 25 và có wrapper (commit 03 tạo wrapper theo mục "T�
 4. Đổi 1 dependency từ `implementation` sang `api` trong lib chung, xem module nào phải biên dịch lại.
    - **Đáp án:** câu này hỏi lib chung có cho module bên ngoài **thấy** thư viện nó dùng hay không. Ví dụ `invoice` dùng `libs/common-web`, `common-web` dùng Jackson:
 
-     | | `implementation("tools.jackson.core:jackson-databind")` | `api("tools.jackson.core:jackson-databind")` |
-     | --- | --- | --- |
-     | `invoice` gõ `import tools.jackson...` được không? | không, Jackson giấu trong `common-web` | được, Jackson lộ ra cho `invoice` |
-     | Lúc chạy app có Jackson không? | có | có |
-     | Nâng bản Jackson | chỉ `common-web` biên dịch lại | `common-web` **và** mọi service dùng nó biên dịch lại |
+     |                                                    | `implementation("tools.jackson.core:jackson-databind")` | `api("tools.jackson.core:jackson-databind")`          |
+     | -------------------------------------------------- | ------------------------------------------------------- | ----------------------------------------------------- |
+     | `invoice` gõ `import tools.jackson...` được không? | không, Jackson giấu trong `common-web`                  | được, Jackson lộ ra cho `invoice`                     |
+     | Lúc chạy app có Jackson không?                     | có                                                      | có                                                    |
+     | Nâng bản Jackson                                   | chỉ `common-web` biên dịch lại                          | `common-web` **và** mọi service dùng nó biên dịch lại |
 
      So với JS: `api` giống package re-export thư viện (`export * from 'jackson'`), `implementation` chỉ dùng bên trong. Đổi sang `api` → nhiều module phụ thuộc hơn → build chậm hơn. Quy tắc: mặc định `implementation`; chỉ dùng `api` khi kiểu của thư viện xuất hiện trong hàm public của lib (ví dụ hàm public nhận `ObjectMapper`). Có ý nghĩa từ commit 04, khi có `libs/`.

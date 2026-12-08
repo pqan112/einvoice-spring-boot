@@ -1,3 +1,7 @@
+pluginManagement {
+    includeBuild("build-logic")
+}
+
 rootProject.name = "einvoice-spring-boot"
 
 dependencyResolutionManagement {
@@ -7,3 +11,4 @@ dependencyResolutionManagement {
 }
 
 include("services:invoice")
+include("libs:common-web")

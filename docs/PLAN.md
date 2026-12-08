@@ -4,8 +4,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** 03 — xong code, chờ bạn commit.
-- **Commit tiếp theo:** 04 — build-logic convention plugins + `libs/` rỗng.
+- **Commit đang làm:** 04 — xong code, chờ bạn commit.
+- **Commit tiếp theo:** 05 — git hooks + Spotless format.
 
 ## Quyết định chờ lưu
 
@@ -15,6 +15,9 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - 2026-12-08 — **BOM Spring Boot** (tags: `einvoice-spring`, `decision`): dùng plugin `io.spring.dependency-management` 1.1.7 (version trong `gradle/libs.versions.toml`), không dùng `platform(...)`. Lý do: giống Initializr, đổi version bằng 1 property, `platform` phải khai báo riêng cho `developmentOnly`/`annotationProcessor`. Xem lại ở commit 57. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Pitfall: Initializr sinh application.yaml sai cú pháp** (tags: `einvoice-spring`, `pitfall`): file `.yaml` chứa `spring.application.name=invoice` (cú pháp properties), YAML bỏ qua im lặng. Kiểm tra `[tên-app]` trong log. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **HTTP client nội bộ** (tags: `einvoice-spring`, `decision`): mọi lời gọi HTTP giữa service dùng `@HttpExchange` (interface + DTO record trong `libs/`). `RestClient` chỉ để cấu hình chung (base URL, timeout, header, interceptor) trong `libs/common-http`. Gọi `RestClient` trực tiếp chỉ khi có ngoại lệ thật (stream file lớn, URL ghép lúc chạy), kèm comment lý do. Dịch vụ ngoài (Stripe, Cloudinary) dùng SDK chính thức. Không dùng OpenFeign. Lý do: path và kiểu dữ liệu viết 1 lần, compiler kiểm tra, code đồng nhất. Chưa lưu vì MCP memorygraph không kết nối trong phiên này. Rule đã ghi ở `.claude/rules/coding.md`.
+- 2026-12-08 — **build-logic convention plugins** (tags: `einvoice-spring`, `decision`): `build-logic/` là included build với 3 precompiled plugin (`java-conventions`, `spring-service`, `spring-library`). Jar plugin Spring khai trong `[libraries]` của catalog vì `plugins {}` trong precompiled plugin không đọc được catalog. `spring-library` = dependency-management + import BOM, KHÔNG áp plugin Boot (lib không cần `bootJar`). Không `group`/`version`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Khi nào tạo lib** (tags: `einvoice-spring`, `decision`): chỉ tạo `libs/*` khi ≥ 2 service dùng. Commit 04 chỉ tạo `libs/common-web` rỗng; `invoice` đã `implementation(project(":libs:common-web"))`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Pitfall: settings + launcher** (tags: `einvoice-spring`, `pitfall`): `pluginManagement {}` phải là khối đầu tiên trong `settings.gradle.kts`; version `junit-platform-launcher` dựa vào BOM Boot, nên chỉ áp `java-conventions` qua plugin `spring-*`. Chưa lưu: MCP memorygraph không kết nối.
 
 ## Roadmap
 
@@ -22,8 +25,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | --- | --- | --- | --- | --- |
 | 01 | `chore/setup: setup venv, graphify, CLAUDE.md, rules, skills, agents` | ✅ | [C01](lessons/commit-01-setup-tooling.md) | 3526416 |
 | 02 | `docs/gradle: add Gradle basics lesson` | ✅ | [C02](lessons/commit-02-gradle-basics.md) · [02](spring/02-gradle-multi-module.md) | 3526416 |
-| 03 | `chore/init: init Gradle multi-module with Spring Boot` | ✅ | [C03](lessons/commit-03-init-gradle-multi-module.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-03) | (chờ commit) |
-| 04 | `chore/setup: generate common libraries and build-logic convention plugins` | ⬜ |  | |
+| 03 | `chore/init: init Gradle multi-module with Spring Boot` | ✅ | [C03](lessons/commit-03-init-gradle-multi-module.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-03) | b70957d |
+| 04 | `chore/setup: add build-logic convention plugins and common-web lib` | ✅ | [C04](lessons/commit-04-build-logic-convention-plugins.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-04) | (chờ commit) |
 | 05 | `chore/setup: setup git hooks and Spotless format` | ⬜ |  | |
 | 06 | `chore/setup: setup commitlint for commit-msg` | ⬜ |  | |
 | 07 | `chore/setup: setup global configuration` | ⬜ |  | |
@@ -113,8 +116,21 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 **Để sau:** commit 04 convention plugins; commit 57 cân nhắc `platform(...)` + configuration cache.
 
+### 2026-12-08 — Commit 04 (build-logic + common-web)
+
+**Đã làm:** `build-logic/` (included build) với `java-conventions`, `spring-service`, `spring-library`; `libs/common-web` rỗng; `invoice` dùng `id("spring-service")` và phụ thuộc `common-web`; catalog đổi `[plugins]` sang `[libraries]` cho 2 jar plugin Spring. `./gradlew build` xanh, `bootRun` vẫn port 8080.
+
+**Quyết định quan trọng:** chỉ 1 lib `common-web` (lib chỉ khi ≥ 2 service dùng); invoice phụ thuộc lib ngay; lib không áp plugin Boot; không `group`/`version`. Tên commit theo diff: `chore/setup: add build-logic convention plugins and common-web lib`.
+
+**Câu hỏi của bạn:** dùng `common-web` có phải build riêng không? → không, [doc 02](spring/02-gradle-multi-module.md#q-dùng-common-web-thì-phải-build-gì-câu-hỏi-của-bạn-trong-buổi-học).
+
+**Để sau:** xoá thư mục rỗng `invoice/` ở gốc; commit 11 đưa code thật vào `common-web`; kiểm output `buildEnvironment`; bài tập 4 (`api` vs `implementation`) làm được khi lib có code.
+
 ## Ôn lại nhanh trước buổi sau
 
+- Vì sao `build-logic/build.gradle.kts` phải khai jar plugin Spring, trong khi convention plugin chỉ ghi `id("org.springframework.boot")`?
+- `spring-library` khác `spring-service` ở đâu? Vì sao lib không áp plugin Boot?
+- `./gradlew :services:invoice:bootRun` có build `common-web` không? Task nào?
 - `include("services:invoice")` tạo những project nào? (`./gradlew projects`)
 - Vì sao `developmentOnly` cần `platform(...)` riêng nếu không dùng plugin dependency-management?
 - Log `restartedMain` nghĩa là gì?
