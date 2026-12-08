@@ -1,3 +1,14 @@
 spring:
   application:
     name: invoice
+  config:
+    import: optional:file:.env[.properties]
+  profiles:
+    default: dev
+
+server:
+  port: ${PORT:8080}
+
+einvoice:
+  app:
+    name: ${APP_NAME:}

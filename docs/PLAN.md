@@ -4,13 +4,17 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** 06 — hook `commit-msg` kiểm tra format message: xong code, chờ bạn commit.
-- **Commit tiếp theo:** 07 — global configuration (profiles, `@ConfigurationProperties`, `.env.example`, docker-compose infra).
+- **Commit đang làm:** 07 — xong code, docs viết xong, chờ bạn commit (`chore/setup: setup typed configuration with profiles and .env`).
+- **Commit tiếp theo:** 08 — base configuration across services (thêm `bff`, phần cấu hình chung vào lib, prefix `/api` ở BFF).
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
 
+- 2026-12-08 — **Docker-compose theo tính năng (commit 07)** (tags: `einvoice-spring`, `decision`): commit 07 không có compose. Mỗi container thêm ở commit dùng nó: Mongo 19, Postgres 21, Keycloak 27, Redis 35, Kafka 50. Lý do: NestJS `78a59f8` không có compose; rule không thêm thứ "để sau". Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **`.env` theo service (commit 07)** (tags: `einvoice-spring`, `decision`): `services/<svc>/.env` (git-ignored), mẫu ở `.env.example`, import bằng `optional:file:.env[.properties]`, đọc qua placeholder `${KEY:}`. Lý do: `bootRun` chạy trong thư mục module, không sửa Gradle, mỗi service tự quản cấu hình. Pitfall: biến OS thắng `.env`; relaxed binding kiểu env không áp cho key trong `.env`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Không prefix `/api` ở service nội bộ (commit 07)** (tags: `einvoice-spring`, `decision`): prefix công khai thuộc BFF (commit 08). Không có `WebConfig`/`addPathPrefix`. Field `AppProperties.name` chỉ để học, sẽ thay khi có cấu hình thật. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Dependency dạng chuỗi tới commit 57** (tags: `einvoice-spring`, `decision`): giữ `implementation("group:artifact")` trong `build.gradle.kts` cho đồng nhất; chuyển vào `libs.versions.toml` ở commit 57 (coding.md yêu cầu catalog, code hiện tại chưa theo). Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Hook commit-msg (commit 06)** (tags: `einvoice-spring`, `decision`): `.githooks/commit-msg` (wrapper `sh`) gọi `.venv/Scripts/python.exe .githooks/check-commit-msg.py` (Python stdlib). Luật port từ NestJS `2de44d6` (`commitlint.config.js`): regex `^(\w+)/([\w-]+): (.+)$` với `re.ASCII`, 8 type, header 10–160 ký tự, mọi dòng sau header ≤ 120; thêm đúng 1 luật "dòng trống sau header" (không thêm cấm dấu chấm, không ép scope chữ thường). Bỏ qua `Merge `, `Revert "`, `fixup! `, `squash! `, `amend! `. Thiếu `.venv` → chỉ cảnh báo, `exit 0` (người khác có thể dùng tool khác). Lý do không chọn: `sh`/`awk` đếm byte với tiếng Việt; commitlint Node cần Node trong repo Java; task Gradle tốn ≥ 2.6s JVM. Chưa lưu: MCP memorygraph không kết nối.
 
 - 2026-12-08 — **Spotless + git hook (commit 05)** (tags: `einvoice-spring`, `decision`): Spotless 8.12.0 áp trong `java-conventions`, `palantirJavaFormat()` không ghim version (theo Spotless), chỉ format Java viết tay `src/*/java/**`, loại `build/`, `generated/`, `generated-sources/`; `.kts` để commit 57. Hook tracked ở `.githooks/`, cài tay `git config core.hooksPath .githooks` (không task Gradle). Lỗi format CHẶN commit; graphify (timeout 120) và memorygraph export (timeout 30) chỉ cảnh báo. Bỏ qua Gradle khi không có Java staged (đã đo: tiết kiệm ~2.6s). Lý do: đơn giản, không cần Node/plugin hook. Pitfall: `graphify hook install` ghi vào `.git/hooks` bị bỏ qua khi có `core.hooksPath`; python đọc JSON memorygraph cần `encoding="utf-8"` trên Windows; `python` trần treo vì đọc stdin. Chưa lưu: MCP memorygraph không kết nối.
@@ -31,8 +35,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 03 | `chore/init: init Gradle multi-module with Spring Boot` | ✅ | [C03](lessons/commit-03-init-gradle-multi-module.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-03) | b70957d |
 | 04 | `chore/setup: add build-logic convention plugins and common-web lib` | ✅ | [C04](lessons/commit-04-build-logic-convention-plugins.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-04) | 496f08d |
 | 05 | `chore/setup: setup Spotless formatting and tracked pre-commit hook` | ✅ | [C05](lessons/commit-05-git-hooks-spotless.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-05) | 7820328 |
-| 06 | `chore/setup: add commit-msg hook to check message format` | ✅ | [C06](lessons/commit-06-commit-msg-hook.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-06) | (chờ commit) |
-| 07 | `chore/setup: setup global configuration` | ⬜ |  | |
+| 06 | `chore/setup: add commit-msg hook to check message format` | ✅ | [C06](lessons/commit-06-commit-msg-hook.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-06) | df3ecac |
+| 07 | `chore/setup: setup typed configuration with profiles and .env` | ✅ | [C07](lessons/commit-07-global-configuration.md) · [03](spring/03-configuration.md#implementation-commit-07) | (chờ commit) |
 | 08 | `chore/setup: create base configuration across services` | ⬜ |  | |
 | 09 | `chore/setup: setup OpenAPI with springdoc` | ⬜ |  | |
 | 10 | `chore/setup: aggregate OpenAPI docs at bff` | ⬜ |  | |
@@ -169,7 +173,35 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - Sửa tên tạm hàng 06 trong `.claude/skills/commit-start/references/commit-specs.md` (planner không được sửa `.claude/`).
 - Cân nhắc kiểm lại commit message ở CI (hook bị bỏ qua bởi `--no-verify`).
 
+### 2026-12-08 — Commit 07 (cấu hình có kiểu, profile, `.env`)
+
+**Đã làm:** `services/invoice`: record `AppProperties(@NotBlank String name)` (`@Validated`, `@ConfigurationProperties("einvoice.app")`), `@ConfigurationPropertiesScan`; `application.yaml` import `optional:file:.env[.properties]`, `spring.profiles.default: dev`, `server.port: ${PORT:8080}`, `einvoice.app.name: ${APP_NAME:}`; `application-dev.yaml` (log debug); `.env.example`; dependency validation + configuration-processor; `AppPropertiesTest` (3 ca). `./gradlew build` xanh. Đã thấy: thiếu `.env` → "APPLICATION FAILED TO START ... einvoice.app.name ... must not be blank"; có `.env` → profile `dev`, port 8080; `PORT=8081` → 8081.
+
+**Quyết định quan trọng:**
+- Không có docker-compose ở 07; mỗi container vào commit của nó (19, 21, 27, 35, 50), giống NestJS (`78a59f8` không có compose).
+- `.env` theo từng service (`services/invoice/.env`), không ở gốc; `bootRun` chạy trong thư mục module nên không sửa Gradle.
+- Service nội bộ không có prefix `/api`; prefix thuộc BFF (commit 08). Không có `WebConfig`.
+- Field `name` chỉ để học, sẽ thay khi có cấu hình thật.
+- Dependency giữ dạng chuỗi trong `build.gradle.kts`; chuyển vào catalog ở commit 57.
+- Commit message theo diff: `chore/setup: setup typed configuration with profiles and .env` (tên tạm có cả compose, diff không có).
+
+**Câu hỏi của bạn:** không có câu hỏi kiến thức.
+
+**Để sau:**
+- Tạo `.env` bằng tay: `cp services/invoice/.env.example services/invoice/.env` (mỗi service, mỗi máy).
+- Commit 08: thêm `bff`, đưa phần cấu hình chung vào lib, prefix `/api` ở BFF.
+- Thay field học `name` bằng cấu hình thật (mail, Stripe, Cloudinary).
+- Commit 57: dependency vào `libs.versions.toml` (coding.md yêu cầu, code hiện tại chưa theo).
+- Nhớ: Boot 4 tách module, package đổi (ví dụ `org.springframework.boot.validation.autoconfigure.ValidationAutoConfiguration`).
+- Nhớ: relaxed binding kiểu biến môi trường không áp cho key trong `.env` import, dùng placeholder; biến môi trường OS thắng `.env`.
+- Sửa tên hàng 07 trong `commit-specs.md` theo message thật (planner không sửa `.claude/`).
+
 ## Ôn lại nhanh trước buổi sau
+
+- Vì sao `einvoice.app.name: ${APP_NAME:}` có dấu `:`? Bỏ đi thì lỗi khác thế nào?
+- Thiếu `@Validated` hoặc `spring-boot-starter-validation` thì sao?
+- `.env` của `invoice` phải nằm ở đâu, vì sao? Biến OS `PORT` và `.env` cái nào thắng?
+- `application-dev.yaml` được nạp khi nào? Bật `prod` bằng cách nào?
 
 - `commit-msg` nhận gì ở `$1`? Hook trả mã khác 0 thì sao?
 - Vì sao script phải tự bỏ dòng `#` và phần sau dòng scissors?
