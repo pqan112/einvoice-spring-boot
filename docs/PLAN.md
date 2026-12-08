@@ -4,19 +4,21 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** 01 + 02 (xong, chờ bạn commit — 2 commit riêng)
-- **Commit tiếp theo:** 03 — init Gradle multi-module. **Cần JDK 25 trước** (xem [setup](setup/windows-dev-environment.md)).
+- **Commit đang làm:** không (01 + 02 đã commit chung trong 3526416; thêm Q&A + đáp án bài tập Gradle, chờ commit)
+- **Commit tiếp theo:** 03 — init Gradle multi-module. JDK 25 đã cài. Project mẫu Initializr (Boot 4.2.0, Gradle 9.9.3, YAML) đang ở `invoice/`, commit 03 sẽ chuyển vào đúng chỗ.
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
 
+- 2026-12-08 — **HTTP client nội bộ** (tags: `einvoice-spring`, `decision`): mọi lời gọi HTTP giữa service dùng `@HttpExchange` (interface + DTO record trong `libs/`). `RestClient` chỉ để cấu hình chung (base URL, timeout, header, interceptor) trong `libs/common-http`. Gọi `RestClient` trực tiếp chỉ khi có ngoại lệ thật (stream file lớn, URL ghép lúc chạy), kèm comment lý do. Dịch vụ ngoài (Stripe, Cloudinary) dùng SDK chính thức. Không dùng OpenFeign. Lý do: path và kiểu dữ liệu viết 1 lần, compiler kiểm tra, code đồng nhất. Chưa lưu vì MCP memorygraph không kết nối trong phiên này. Rule đã ghi ở `.claude/rules/coding.md`.
+
 ## Roadmap
 
 | #   | Commit (tên tạm; message thật lấy theo diff) | Trạng thái | Doc | Hash |
 | --- | --- | --- | --- | --- |
-| 01 | `chore/setup: setup venv, graphify, CLAUDE.md, rules, skills, agents` | 🟡 chờ commit | [C01](lessons/commit-01-setup-tooling.md) | |
-| 02 | `docs/gradle: add Gradle basics lesson` | 🟡 chờ commit | [C02](lessons/commit-02-gradle-basics.md) · [02](spring/02-gradle-multi-module.md) | |
+| 01 | `chore/setup: setup venv, graphify, CLAUDE.md, rules, skills, agents` | ✅ | [C01](lessons/commit-01-setup-tooling.md) | 3526416 |
+| 02 | `docs/gradle: add Gradle basics lesson` | ✅ | [C02](lessons/commit-02-gradle-basics.md) · [02](spring/02-gradle-multi-module.md) | 3526416 |
 | 03 | `chore/init: init Gradle multi-module with Spring Boot` | ⬜ |  | |
 | 04 | `chore/setup: generate common libraries and build-logic convention plugins` | ⬜ |  | |
 | 05 | `chore/setup: setup git hooks and Spotless format` | ⬜ |  | |

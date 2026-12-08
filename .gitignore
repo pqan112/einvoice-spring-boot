@@ -17,6 +17,9 @@ __pycache__/
 # graphify output (rebuilt locally)
 graphify-out/
 
+# memorygraph export (local only)
+memorygraph-out/
+
 # claude local overrides
 .claude/settings.local.json
 

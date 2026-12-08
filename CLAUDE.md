@@ -106,7 +106,7 @@ Never wait on these tools without a limit. Race each call against its timeout; n
 
 | Call                                        | Timeout | On timeout                                                                                          |
 | ------------------------------------------- | ------- | --------------------------------------------------------------------------------------------------- |
-| memorygraph read (recall / search)          | 45s     | Read `memorygraph-out/memories.json` (committed export) and `docs/PLAN.md`. Report "memorygraph skipped". |
+| memorygraph read (recall / search)          | 45s     | Read `memorygraph-out/memories.json` (local export, git-ignored) and `docs/PLAN.md`. Report "memorygraph skipped". |
 | memorygraph write (store / relationship)    | 45s     | Add the decision under "Quyết định chờ lưu" in `docs/PLAN.md`. Save it on the next successful call, then remove it. |
 | `graphify query / path / explain`           | 30s     | Use Grep/Glob and read files directly. Report "graphify skipped".                                  |
 | `graphify update .`                         | 120s    | Skip and note it; `commit-finish` runs it again.                                                   |

@@ -26,17 +26,17 @@ Gradle xây 1 **đồ thị task** (task graph) rồi chỉ chạy task có inpu
 
 ## So sánh với bản NestJS
 
-| NestJS / Nx (`D:\workspace\einvoice`) | Gradle (repo này) |
-| ------------------------------------- | ----------------- |
-| `pnpm-workspace.yaml` | `settings.gradle.kts` (`include(...)`) |
-| `package.json` của app | `services/<svc>/build.gradle.kts` |
-| `dependencies` / `devDependencies` | `implementation` / `testImplementation`, `developmentOnly` |
-| `pnpm-lock.yaml` | không bắt buộc; có thể bật dependency locking |
-| `nx.json` targetDefaults, `project.json` | convention plugins trong `build-logic/` |
-| `tsconfig.base.json` paths (`@common/...`) | `implementation(project(":libs:common-web"))` |
-| `nx run invoice:build` | `./gradlew :services:invoice:build` |
-| `nx affected` + Nx cache | up-to-date check + build cache |
-| `.nvmrc` | Java toolchain + Gradle wrapper |
+| NestJS / Nx (`D:\workspace\einvoice`)      | Gradle (repo này)                                          |
+| ------------------------------------------ | ---------------------------------------------------------- |
+| `pnpm-workspace.yaml`                      | `settings.gradle.kts` (`include(...)`)                     |
+| `package.json` của app                     | `services/<svc>/build.gradle.kts`                          |
+| `dependencies` / `devDependencies`         | `implementation` / `testImplementation`, `developmentOnly` |
+| `pnpm-lock.yaml`                           | không bắt buộc; có thể bật dependency locking              |
+| `nx.json` targetDefaults, `project.json`   | convention plugins trong `build-logic/`                    |
+| `tsconfig.base.json` paths (`@common/...`) | `implementation(project(":libs:common-web"))`              |
+| `nx run invoice:build`                     | `./gradlew :services:invoice:build`                        |
+| `nx affected` + Nx cache                   | up-to-date check + build cache                             |
+| `.nvmrc`                                   | Java toolchain + Gradle wrapper                            |
 
 ## Core concept
 
@@ -69,14 +69,14 @@ einvoice-spring-boot/
 
 ### Dependency configuration
 
-| Configuration | Có lúc compile? | Có lúc chạy? | Lộ ra cho module dùng mình? | Ví dụ |
-| ------------- | --------------- | ------------ | --------------------------- | ----- |
-| `implementation` | có | có | không | `spring-boot-starter-web` |
-| `api` (cần plugin `java-library`) | có | có | có | lib chung trả về kiểu của thư viện khác |
-| `compileOnly` | có | không | không | annotation processor API |
-| `runtimeOnly` | không | có | không | JDBC driver PostgreSQL |
-| `testImplementation` | chỉ test | chỉ test | không | JUnit, Testcontainers |
-| `developmentOnly` (plugin Spring Boot) | không | chỉ `bootRun` | không | `spring-boot-devtools` |
+| Configuration                          | Có lúc compile? | Có lúc chạy?  | Lộ ra cho module dùng mình? | Ví dụ                                   |
+| -------------------------------------- | --------------- | ------------- | --------------------------- | --------------------------------------- |
+| `implementation`                       | có              | có            | không                       | `spring-boot-starter-web`               |
+| `api` (cần plugin `java-library`)      | có              | có            | có                          | lib chung trả về kiểu của thư viện khác |
+| `compileOnly`                          | có              | không         | không                       | annotation processor API                |
+| `runtimeOnly`                          | không           | có            | không                       | JDBC driver PostgreSQL                  |
+| `testImplementation`                   | chỉ test        | chỉ test      | không                       | JUnit, Testcontainers                   |
+| `developmentOnly` (plugin Spring Boot) | không           | chỉ `bootRun` | không                       | `spring-boot-devtools`                  |
 
 Dùng `implementation` mặc định. Chỉ dùng `api` khi kiểu của thư viện đó xuất hiện trong public method của lib.
 
@@ -128,6 +128,65 @@ Không dùng khối `subprojects { }` / `allprojects { }` ở root: nó ghép m�
 
 Repo này chọn ở commit 03 sau khi kiểm tra docs bản Boot đang dùng.
 
+## Tạo project Gradle mới (khi chưa có `gradlew`)
+
+`gradlew` (Gradle wrapper) là script đi kèm repo. Nó tự tải đúng bản Gradle ghi trong `gradle/wrapper/gradle-wrapper.properties` rồi chạy. Nhưng để **tạo ra** wrapper lần đầu thì cần một bản Gradle hoặc một công cụ sinh sẵn. Repo này không cài Gradle global (xem CLAUDE.md), nên có 3 cách:
+
+| Cách                                            | Làm gì                                                                                    | Cần cài Gradle?                                      |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------------------------------------- |
+| A. Spring Initializr (khuyên dùng)              | tải project mẫu từ start.spring.io, đã có sẵn `gradlew`, `gradlew.bat`, `gradle/wrapper/` | không                                                |
+| B. IntelliJ / VS Code "New Spring Boot project" | IDE gọi chính Spring Initializr ở trên                                                    | không                                                |
+| C. `gradle init` hoặc `gradle wrapper`          | lệnh của Gradle tự sinh wrapper                                                           | có (tải zip Gradle về dùng tạm, không thêm vào PATH) |
+
+### Cách A: Spring Initializr
+
+Web: mở https://start.spring.io, chọn:
+
+- Project: **Gradle - Kotlin** (build script viết bằng `.kts`)
+- Language: Java, Spring Boot: bản mới nhất **không** có chữ SNAPSHOT/M/RC
+- Group: `com.einvoice`, Artifact: tên service (ví dụ `invoice`)
+- Java: 25
+- Dependencies: Spring Web, Spring Boot DevTools
+
+Bấm Generate, giải nén. Hoặc gọi bằng lệnh:
+
+```bash
+# Git Bash
+curl https://start.spring.io/starter.zip \
+  -d type=gradle-project-kotlin -d language=java -d javaVersion=25 \
+  -d groupId=com.einvoice -d artifactId=invoice -d packageName=com.einvoice.invoice \
+  -d dependencies=web,devtools \
+  -o invoice.zip
+```
+
+- Không truyền `bootVersion` thì Initializr dùng bản Boot mặc định (bản ổn định mới nhất). Mở `build.gradle.kts` xem bản thật, đừng đoán.
+- PowerShell: gõ `curl.exe`, không gõ `curl` (trong Windows PowerShell 5, `curl` là alias của `Invoke-WebRequest`, cú pháp `-d` không chạy).
+- Xem mọi tham số: `curl https://start.spring.io` (trả về bảng hướng dẫn dạng chữ).
+
+Kiểm tra wrapper chạy được:
+
+```bash
+./gradlew --version      # lần đầu tải Gradle về ~/.gradle/wrapper/dists, in bản Gradle + JVM
+./gradlew build
+```
+
+### Từ 1 project sang multi-module (việc của commit 03)
+
+Initializr sinh **1 project đơn**. Repo này là multi-module, nên commit 03 chỉ lấy từ project mẫu:
+
+- `gradlew`, `gradlew.bat`, `gradle/wrapper/` → đặt ở **gốc repo** (1 wrapper cho cả repo).
+- `settings.gradle.kts` ở gốc: `include("services:invoice")`.
+- `build.gradle.kts` + `src/` → chuyển vào `services/invoice/`.
+- Version → `gradle/libs.versions.toml`.
+
+### Đổi bản Gradle sau này
+
+```bash
+./gradlew wrapper --gradle-version <bản mới>   # sửa gradle-wrapper.properties, chạy 2 lần để cập nhật cả script
+```
+
+Commit cả `gradlew`, `gradlew.bat`, `gradle/wrapper/gradle-wrapper.jar` và `gradle-wrapper.properties` (`.gitignore` đã giữ lại file jar này).
+
 ## Lệnh hay dùng
 
 ```bash
@@ -136,6 +195,9 @@ Repo này chọn ở commit 03 sau khi kiểm tra docs bản Boot đang dùng.
 ./gradlew :services:invoice:bootRun                  # chạy 1 service
 ./gradlew :services:invoice:test --tests '*Invoice*' # chạy test theo tên
 ./gradlew build                                      # build + test mọi module
+./gradlew build -x test                              # build, bỏ test mọi module
+./gradlew build -x :services:invoice:test           # build, chỉ bỏ test của invoice
+./gradlew assemble                                   # chỉ biên dịch + đóng jar, không chạy check
 ./gradlew :services:invoice:dependencies --configuration runtimeClasspath  # cây thư viện
 ./gradlew build --dry-run                            # xem task sẽ chạy, không chạy
 ./gradlew --stop                                     # tắt daemon
@@ -163,11 +225,36 @@ PowerShell dùng `.\gradlew.bat` thay `./gradlew`.
 - Wrapper quyết định bản Gradle; toolchain quyết định bản Java biên dịch code.
 - `UP-TO-DATE` / `FROM-CACHE` trong log = Gradle bỏ qua task vì input không đổi.
 
+### Q: Muốn bỏ task test khi build thì gõ lệnh gì? (câu hỏi của bạn trong buổi học)
+
+```text
+./gradlew build -x test                       # build mọi module, bỏ task test ở mọi module
+./gradlew build -x :services:invoice:test     # chỉ bỏ test của invoice
+./gradlew assemble                            # chỉ biên dịch + đóng jar, không chạy check (test, Spotless)
+```
+
+- `-x` (= `--exclude-task`) gạch task đó khỏi đồ thị task. Task chỉ phụ thuộc vào nó (ví dụ `compileTestJava`) vẫn có thể chạy nếu task khác cần.
+- `build` = `assemble` + `check`. `check` gồm `test` và các task kiểm tra khác (Spotless từ commit 05). `-x test` chỉ bỏ test, vẫn chạy kiểm tra format. `assemble` bỏ hết `check`.
+- PowerShell: thay `./gradlew` bằng `.\gradlew`.
+- Chỉ dùng khi muốn build nhanh lúc đang sửa. Definition of done vẫn là `./gradlew build` đầy đủ.
+
 ## Exercises
 
-Làm sau khi cài JDK 25 và có wrapper (commit 03):
+Làm sau khi cài JDK 25 và có wrapper (commit 03 tạo wrapper theo mục "Tạo project Gradle mới"; bài 4 cần `libs/` từ commit 04):
 
 1. Chạy `./gradlew build` 2 lần liên tiếp. Lần 2 có bao nhiêu task `UP-TO-DATE`?
+   - **Kết quả (2026-12-08, project mẫu `invoice` từ Initializr):** `.\gradlew clean build` → `8 actionable tasks: 8 executed` (6s; 8 = `clean` + 7 task của `build`). Lần sau → `7 actionable tasks: 7 up-to-date` (1s). Lần 1 bạn đếm cũng ra 7 up-to-date vì `build\` đã có sẵn từ lần build trước: Gradle so fingerprint input/output, không đổi thì bỏ qua task.
 2. Chạy `./gradlew :services:invoice:dependencies --configuration runtimeClasspath`. Tìm `spring-core`: version của nó lấy từ đâu?
+   - **Kết quả (project mẫu đơn, chưa multi-module):** lệnh `:services:invoice:...` báo `project 'services' not found` vì project mẫu chỉ có root project `invoice`. Gõ `.\gradlew dependencies --configuration runtimeClasspath`. Thấy `spring-boot-devtools -> 4.2.0` (dependency khai báo không có version, mũi tên = version được điền vào) và `org.springframework:spring-core:7.1.0` (kéo theo bắc cầu qua `spring-boot` và `spring-webmvc`). `.\gradlew dependencyInsight --configuration runtimeClasspath --dependency spring-core` ghi `spring-core:7.1.0 (selected by rule)`: version do BOM `spring-boot-dependencies:4.2.0` chọn, qua plugin `io.spring.dependency-management`. Version Boot (`4.2.0` trong khối `plugins`) quyết định version Spring Framework (7.1.0).
 3. Thêm 1 dòng `println("hello")` vào ngoài task trong `build.gradle.kts` rồi chạy `./gradlew help`. Dòng đó có in ra không? Vì sao? Xong thì xóa.
+   - **Đáp án:** có in. Code ngoài task chạy ở pha configuration, pha này chạy với **mọi** lệnh Gradle (kể cả `help`). Code trong `doLast { }` của task chỉ chạy ở pha execution khi task đó được gọi. Hệ quả: đừng làm việc nặng ngoài task, mọi lệnh sẽ chậm theo.
 4. Đổi 1 dependency từ `implementation` sang `api` trong lib chung, xem module nào phải biên dịch lại.
+   - **Đáp án:** câu này hỏi lib chung có cho module bên ngoài **thấy** thư viện nó dùng hay không. Ví dụ `invoice` dùng `libs/common-web`, `common-web` dùng Jackson:
+
+     | | `implementation("tools.jackson.core:jackson-databind")` | `api("tools.jackson.core:jackson-databind")` |
+     | --- | --- | --- |
+     | `invoice` gõ `import tools.jackson...` được không? | không, Jackson giấu trong `common-web` | được, Jackson lộ ra cho `invoice` |
+     | Lúc chạy app có Jackson không? | có | có |
+     | Nâng bản Jackson | chỉ `common-web` biên dịch lại | `common-web` **và** mọi service dùng nó biên dịch lại |
+
+     So với JS: `api` giống package re-export thư viện (`export * from 'jackson'`), `implementation` chỉ dùng bên trong. Đổi sang `api` → nhiều module phụ thuộc hơn → build chậm hơn. Quy tắc: mặc định `implementation`; chỉ dùng `api` khi kiểu của thư viện xuất hiện trong hàm public của lib (ví dụ hàm public nhận `ObjectMapper`). Có ý nghĩa từ commit 04, khi có `libs/`.
