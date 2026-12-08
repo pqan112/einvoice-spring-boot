@@ -1,6 +1,6 @@
 # Gradle và multi-module
 
-> Commit 02 viết phần lý thuyết và bài tập. Commit 03 (init), 04 (build-logic) và 05 (Spotless + git hook) bổ sung code thật của repo.
+> Commit 02 viết phần lý thuyết và bài tập. Commit 03 (init), 04 (build-logic), 05 (Spotless + git hook) và 06 (hook commit-msg) bổ sung code thật của repo.
 
 ## Thuật ngữ (đọc trước)
 
@@ -32,6 +32,11 @@
 - **(commit 05) `core.hooksPath`:** cấu hình git cho biết thư mục chứa hook. Mặc định là `.git/hooks` (không được commit). Đặt thành `.githooks` (thư mục có trong repo) thì mọi người dùng chung 1 bộ hook. Mỗi bản clone phải đặt 1 lần.
 - **(commit 05) Staged / unstaged:** `git add` đưa thay đổi vào **staging area** (khu "chờ commit"). Thay đổi đã `git add` là staged, chưa `git add` là unstaged. 1 file có thể vừa có phần staged vừa có phần unstaged (stage một phần).
 - **(commit 05) Exec bit:** cờ "file này chạy được" trên Linux/macOS. Hook thiếu cờ này thì git bỏ qua. Windows không kiểm tra cờ này.
+- **(commit 06) Hook `commit-msg`:** hook git chạy sau khi bạn viết xong message, trước khi tạo commit. Git truyền vào `$1` = đường dẫn file tạm chứa message (`.git/COMMIT_EDITMSG`). Hook trả mã khác 0 thì commit bị huỷ, message vẫn còn trong file đó. Giống người soát vé: vé sai thì không cho lên tàu.
+- **(commit 06) Header / body / footer:** 3 phần của commit message. Header = dòng đầu (`chore/setup: ...`), là thứ `git log --oneline` hiện. Body = đoạn giải thích sau 1 dòng trống. Footer = các dòng "trailer" ở cuối như `Co-Authored-By: ...`. Giống tiêu đề, nội dung và chữ ký của 1 lá thư.
+- **(commit 06) Comment và dòng scissors:** khi commit bằng editor, git thêm các dòng bắt đầu bằng `#` (hướng dẫn). Với `git commit -v`, git thêm dòng `# ------------------------ >8 ------------------------` ("kéo cắt") và dán diff bên dưới. Git chỉ xoá các dòng này **sau** khi hook chạy, nên hook phải tự bỏ.
+- **(commit 06) `--no-verify` (`-n`):** cờ của `git commit` để bỏ qua `pre-commit` và `commit-msg`. Là lối thoát khẩn cấp, nên hook chỉ là tiện ích, không phải bảo đảm tuyệt đối.
+- **(commit 06) Wrapper:** script nhỏ chỉ làm 1 việc là gọi script thật (ở đây `sh` gọi Python). Git chỉ chạy được file hook có tên đúng (`commit-msg`), nên tên này dành cho wrapper.
 
 ## What I learned
 
@@ -52,6 +57,7 @@ Gradle xây 1 **đồ thị task** (task graph) rồi chỉ chạy task có inpu
 | `.nvmrc`                                   | Java toolchain + Gradle wrapper                            |
 | (commit 05) Prettier + ESLint, `lint-staged` | Spotless (`spotlessApply`), hook `.githooks/pre-commit` |
 | (commit 05) husky (`.husky/`)             | `git config core.hooksPath .githooks`                    |
+| (commit 06) commitlint (`.husky/commit-msg`, `commitlint.config.js`) | `.githooks/commit-msg` + `.githooks/check-commit-msg.py` |
 
 ## Core concept
 
@@ -582,6 +588,110 @@ def filter_export(export: Json) -> Json:
 - Lý do: code sinh ra bị ghi đè mỗi lần generate. Format nó tốn thời gian, tạo diff vô ích, và `spotlessCheck` sẽ fail vì lỗi không phải của bạn.
 - Đã thử: đặt file format sai dưới `build/` và `src/main/java/generated/`, Spotless không động tới.
 
+## Implementation (commit 06)
+
+Commit 06 thêm hook `commit-msg`: kiểm tra commit message theo format `<type>/<scope>: <subject>`, cùng luật với commitlint của bản NestJS, viết bằng Python stdlib.
+
+```text
+git commit ─► (editor / -m) ─► .git/COMMIT_EDITMSG
+           ─► .githooks/pre-commit (commit 05)
+           ─► .githooks/commit-msg "$1" ─► .venv python? ─ không ─► cảnh báo, exit 0
+                                                         └ có ──► check-commit-msg.py "$1" ─► exit 0 / 1
+```
+
+So với bản NestJS (`D:\workspace\einvoice`):
+
+| NestJS | Repo này |
+| --- | --- |
+| `.husky/commit-msg`: `pnpm dlx commitlint --edit $1` (commit `a149e73`) | `.githooks/commit-msg`: wrapper `sh` gọi `.venv/Scripts/python.exe` |
+| `commitlint.config.js` (luật thật từ `2de44d6`): `headerPattern`, `type-enum`, `header-min/max-length`, `body-max-line-length` | hằng số đầu `.githooks/check-commit-msg.py`: `TYPES`, `HEADER_PATTERN`, `HEADER_MIN`, `HEADER_MAX`, `BODY_MAX` |
+| `@commitlint/config-conventional`: thêm `subject-full-stop`, `scope-case`, `body-leading-blank` (cảnh báo)... | chỉ lấy "dòng trống sau header" (và là lỗi, không phải cảnh báo) |
+| commitlint mặc định bỏ qua merge/revert/fixup | `IGNORED_PREFIXES` |
+| `@commitlint/cli` trong `package.json` + `pnpm-lock.yaml` | không dependency mới |
+
+### .githooks/commit-msg
+
+```sh
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+py=.venv/Scripts/python.exe
+if [ ! -x "$py" ]; then
+    echo "commit-msg: WARNING, $py not found, commit message NOT checked." >&2
+    echo "Create the venv: see docs/setup/windows-dev-environment.md" >&2
+    exit 0
+fi
+
+exec "$py" .githooks/check-commit-msg.py "$1"
+```
+
+- `$1`: đường dẫn file message do git truyền vào.
+- `exec`: thay tiến trình `sh` bằng Python, nên mã thoát của Python chính là mã thoát của hook.
+- Thiếu venv thì chỉ cảnh báo (bạn chọn): người khác có thể không dùng venv, hook không được chặn họ.
+
+### .githooks/check-commit-msg.py
+
+```python
+TYPES = ("feat", "fix", "docs", "style", "refactor", "test", "chore", "revert")
+HEADER_PATTERN = re.compile(r"^(\w+)/([\w-]+): (.+)$", re.ASCII)
+HEADER_MIN = 10
+HEADER_MAX = 160
+BODY_MAX = 120
+IGNORED_PREFIXES = ("Merge ", 'Revert "', "fixup! ", "squash! ", "amend! ")
+SCISSORS = "# ------------------------ >8 ------------------------"
+
+
+def clean(text: str) -> list[str]:
+    lines = text.replace("\r", "").split("\n")
+    if SCISSORS in lines:
+        lines = lines[: lines.index(SCISSORS)]
+    lines = [line for line in lines if not line.startswith("#")]
+    while lines and not lines[-1].strip():
+        lines.pop()
+    return lines
+```
+
+`validate(lines)` kiểm tra theo thứ tự và **gom mọi lỗi**:
+
+1. Không còn dòng nào: `Commit message is empty.`
+2. Header bắt đầu bằng 1 trong `IGNORED_PREFIXES`: bỏ qua, không lỗi.
+3. Header không khớp regex: báo lỗi kèm ví dụ đúng. Khớp nhưng type lạ: chỉ báo `Unknown type 'feet'` (không báo thêm lỗi regex).
+4. Header ngoài 10–160 ký tự: báo độ dài (có thể đi kèm lỗi ở bước 3).
+5. Dòng 2 không trống: `Leave a blank line between the header and the body.`
+6. Mỗi dòng từ dòng 2 dài hơn 120 ký tự: báo số dòng và độ dài.
+
+Ghi chú:
+
+- `re.ASCII`: `\w` của Python mặc định khớp cả chữ Unicode (`hóa-đơn`), còn `\w` của JS chỉ ASCII. Cờ này làm 2 bên giống nhau.
+- Kiểm tra regex rồi mới kiểm tra type: lỗi rõ hơn (`Unknown type 'feet'` thay vì "sai format").
+- `len(str)` đếm ký tự, nên subject tiếng Việt không bị tính dài gấp 2–3 lần như khi đếm byte.
+- `main` đọc bằng `encoding="utf-8-sig"`: bỏ BOM nếu editor thêm vào.
+
+Lỗi khi message sai (ví dụ `git commit -m "feet/x: something"`):
+
+```text
+commit-msg: Unknown type 'feet'. Valid types: feat, fix, docs, style, refactor, test, chore, revert.
+```
+
+### .githooks/test_check_commit_msg.py
+
+Tên file có `-` (`check-commit-msg.py`) nên không `import` thường được. Test nạp module bằng `importlib`:
+
+```python
+_spec = importlib.util.spec_from_file_location("check_commit_msg", Path(__file__).with_name("check-commit-msg.py"))
+check = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(check)
+```
+
+Chạy: `.venv/Scripts/python.exe -m unittest discover -s .githooks -p "test_*.py"` (25 test). Test này **không** nằm trong `./gradlew build`.
+
+### Vì sao không dùng shell thuần, Node hay Gradle
+
+| Cách | Vì sao không chọn |
+| --- | --- |
+| `sh` + `grep -E` / `awk` | Đếm byte khi hook không có locale UTF-8, chữ tiếng Việt bị tính 2–3 lần |
+| commitlint (Node) | Repo Java không có Node; thêm `package.json`, `node_modules` chỉ để kiểm 1 dòng chữ |
+| Task Gradle | JVM khởi động ≥ ~2.6s mỗi lần commit; script Python chạy 0.297s |
+
 ## Lệnh hay dùng
 
 ```bash
@@ -598,6 +708,7 @@ def filter_export(export: Json) -> Json:
 ./gradlew --stop                                     # tắt daemon
 ./gradlew spotlessCheck                              # (commit 05) kiểm format, sai thì fail
 ./gradlew spotlessApply                              # (commit 05) sửa format
+.venv/Scripts/python.exe -m unittest discover -s .githooks -p "test_*.py"  # (commit 06) test hook commit-msg
 ```
 
 PowerShell dùng `.\gradlew.bat` thay `./gradlew`.
@@ -620,6 +731,9 @@ PowerShell dùng `.\gradlew.bat` thay `./gradlew`.
 - (commit 05) Gọi `python` không kèm file script trong hook: Python đọc stdin và treo commit.
 - (commit 05) Đọc JSON có tiếng Việt trên Windows mà không ghi `encoding="utf-8"`: lỗi decode hoặc hỏng chữ.
 - (commit 05) Format code bằng IDE (Eclipse formatter của `redhat.java`) rồi commit: kiểu khác palantir. Chạy `./gradlew spotlessApply`.
+- (commit 06) Hook `commit-msg` không bỏ dòng `#` và phần sau dòng scissors: commit bằng `git commit -v` bị báo dòng quá 120 ký tự (là dòng diff).
+- (commit 06) Đếm độ dài bằng byte (`${#line}`, `awk length` khi không có locale UTF-8): subject tiếng Việt bị báo quá dài.
+- (commit 06) Quên bỏ qua `Merge ` / `Revert "`: `git merge` và `git revert` bị chặn, vì git cũng chạy `commit-msg` cho chúng.
 
 ## Interview questions
 
@@ -629,6 +743,8 @@ PowerShell dùng `.\gradlew.bat` thay `./gradlew`.
 - BOM giải quyết vấn đề gì?
 - (commit 05) `spotlessCheck` khác `spotlessApply` thế nào? Vì sao `./gradlew build` fail khi format sai?
 - (commit 05) Vì sao hook dùng `core.hooksPath` thay cho `.git/hooks`?
+- (commit 06) `pre-commit` và `commit-msg` khác nhau ở đâu? Hook nào thấy được message?
+- (commit 06) Vì sao kiểm commit message ở hook chưa đủ? (gợi ý: `--no-verify`, kiểm lại ở CI)
 
 ## Things I should remember
 

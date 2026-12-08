@@ -1,6 +1,6 @@
 # Commit 05 — Spotless format + git hook pre-commit
 
-- **Commit:** (chờ commit)
+- **Commit:** 7820328
 - **Kiến thức:** [Implementation (commit 05)](../spring/02-gradle-multi-module.md#implementation-commit-05) · [Thuật ngữ commit 05](../spring/02-gradle-multi-module.md#thuật-ngữ-đọc-trước) · [Cài hook (setup)](../setup/windows-dev-environment.md#5-git-hook-từ-commit-05)
 
 ## Mục tiêu

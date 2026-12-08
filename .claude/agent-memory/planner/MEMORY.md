@@ -15,4 +15,7 @@ Durable lessons for planning this repo. Short lines. Not per-commit plans.
 - Verified 2026-12-08: Spotless plugin `com.diffplug.spotless:spotless-plugin-gradle` 8.12.0 (id `com.diffplug.spotless`), default palantir 2.103.0; `check` depends on `spotlessCheck` by default. Palantir Java 25 syntax support undocumented.
 - Hooks: no Node here. Tracked `.githooks/` + `core.hooksPath`; Git Bash has `/usr/bin/timeout`; `memorygraph` CLI at ~/.local/bin; graphify-out/ and memorygraph-out/ are git-ignored (NestJS hook `git add`ed them, we must not).
 - CLAUDE.md rule: any skip/cache check in a hook must be timed vs full run; put the timing step in the plan.
+- NestJS commitlint: a149e73 only added config-conventional; headerPattern + rules came in 2de44d6. Check follow-up commits for the real config.
+- Repo venv python is 3.13 (.venv/Scripts/python.exe); hook scripts use it, stdlib only, encoding="utf-8".
+- commit-specs.md lives under .claude/: planner must not edit it; flag renames for main session.
 - Ask spring-researcher in parallel, one question per agent; ~40-70s each.

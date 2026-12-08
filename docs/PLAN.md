@@ -4,12 +4,14 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** 05 — xong code, chờ bạn commit.
-- **Commit tiếp theo:** 06 — commitlint cho commit-msg (thêm hook `commit-msg` vào `.githooks/`).
+- **Commit đang làm:** 06 — hook `commit-msg` kiểm tra format message: xong code, chờ bạn commit.
+- **Commit tiếp theo:** 07 — global configuration (profiles, `@ConfigurationProperties`, `.env.example`, docker-compose infra).
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
+
+- 2026-12-08 — **Hook commit-msg (commit 06)** (tags: `einvoice-spring`, `decision`): `.githooks/commit-msg` (wrapper `sh`) gọi `.venv/Scripts/python.exe .githooks/check-commit-msg.py` (Python stdlib). Luật port từ NestJS `2de44d6` (`commitlint.config.js`): regex `^(\w+)/([\w-]+): (.+)$` với `re.ASCII`, 8 type, header 10–160 ký tự, mọi dòng sau header ≤ 120; thêm đúng 1 luật "dòng trống sau header" (không thêm cấm dấu chấm, không ép scope chữ thường). Bỏ qua `Merge `, `Revert "`, `fixup! `, `squash! `, `amend! `. Thiếu `.venv` → chỉ cảnh báo, `exit 0` (người khác có thể dùng tool khác). Lý do không chọn: `sh`/`awk` đếm byte với tiếng Việt; commitlint Node cần Node trong repo Java; task Gradle tốn ≥ 2.6s JVM. Chưa lưu: MCP memorygraph không kết nối.
 
 - 2026-12-08 — **Spotless + git hook (commit 05)** (tags: `einvoice-spring`, `decision`): Spotless 8.12.0 áp trong `java-conventions`, `palantirJavaFormat()` không ghim version (theo Spotless), chỉ format Java viết tay `src/*/java/**`, loại `build/`, `generated/`, `generated-sources/`; `.kts` để commit 57. Hook tracked ở `.githooks/`, cài tay `git config core.hooksPath .githooks` (không task Gradle). Lỗi format CHẶN commit; graphify (timeout 120) và memorygraph export (timeout 30) chỉ cảnh báo. Bỏ qua Gradle khi không có Java staged (đã đo: tiết kiệm ~2.6s). Lý do: đơn giản, không cần Node/plugin hook. Pitfall: `graphify hook install` ghi vào `.git/hooks` bị bỏ qua khi có `core.hooksPath`; python đọc JSON memorygraph cần `encoding="utf-8"` trên Windows; `python` trần treo vì đọc stdin. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Agents: planner (Opus) + coder (Sonnet)** (tags: `einvoice-spring`, `decision`): REPLACES "agents = main session codes, reviewer + researcher subagents" (id 480bc715, đánh dấu `invalidated`). Main session điều phối + giảng bài (mẫu trong docs Claude Code: subagent trả về main, main chuyển ngữ cảnh cho con sau): main → `planner` lấy plan → bạn duyệt → main → `coder` (plan + quyết định trong chat) → sửa bằng `SendMessage` cùng coder. Mỗi con có `MEMORY.md` riêng (`memory: project`). Không dùng handoff file, không lồng planner → coder. Sau khi code xong, main gửi diff + câu hỏi/quyết định trong chat cho cùng `planner` (`SendMessage`) để viết docs (`docs/lessons`, `docs/spring`, `docs/PLAN.md`); planner chỉ được ghi dưới `docs/`. Bỏ `code-reviewer` (xoá `.claude/agents/code-reviewer.md`): đang học, đỡ tốn token. Main chỉ giảng khái niệm, đối chiếu plan/chat/diff, trả lời, đề xuất commit message. Lý do: học multi-agent; Opus cho plan, Sonnet rẻ hơn cho code; theo best practice docs. Chưa lưu: MCP memorygraph không kết nối.
@@ -28,8 +30,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 02 | `docs/gradle: add Gradle basics lesson` | ✅ | [C02](lessons/commit-02-gradle-basics.md) · [02](spring/02-gradle-multi-module.md) | 3526416 |
 | 03 | `chore/init: init Gradle multi-module with Spring Boot` | ✅ | [C03](lessons/commit-03-init-gradle-multi-module.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-03) | b70957d |
 | 04 | `chore/setup: add build-logic convention plugins and common-web lib` | ✅ | [C04](lessons/commit-04-build-logic-convention-plugins.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-04) | 496f08d |
-| 05 | `chore/setup: setup git hooks and Spotless format` | ✅ | [C05](lessons/commit-05-git-hooks-spotless.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-05) | (chờ commit) |
-| 06 | `chore/setup: setup commitlint for commit-msg` | ⬜ |  | |
+| 05 | `chore/setup: setup Spotless formatting and tracked pre-commit hook` | ✅ | [C05](lessons/commit-05-git-hooks-spotless.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-05) | 7820328 |
+| 06 | `chore/setup: add commit-msg hook to check message format` | ✅ | [C06](lessons/commit-06-commit-msg-hook.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-06) | (chờ commit) |
 | 07 | `chore/setup: setup global configuration` | ⬜ |  | |
 | 08 | `chore/setup: create base configuration across services` | ⬜ |  | |
 | 09 | `chore/setup: setup OpenAPI with springdoc` | ⬜ |  | |
@@ -148,7 +150,31 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - Thử palantir với record/sealed/pattern `switch` khi có code (commit 12+).
 - Format `.kts` ở commit 57.
 
+### 2026-12-08 — Commit 06 (hook commit-msg)
+
+**Đã làm:** `.githooks/commit-msg` (wrapper `sh`), `.githooks/check-commit-msg.py` (Python stdlib, port luật commitlint của NestJS `2de44d6`), `.githooks/test_check_commit_msg.py` (25 test `unittest`, OK). Wrapper chạy 0.297s. `./gradlew build` xanh.
+
+**Quyết định quan trọng:**
+- Python stdlib qua `.venv`, không dùng `sh`/`awk` (đếm byte), commitlint Node (không có Node), task Gradle (chậm).
+- Thêm luật "dòng trống sau header"; không thêm luật nào khác của config-conventional (bạn chọn).
+- Thiếu `.venv` chỉ cảnh báo, không chặn (bạn chọn).
+- Bỏ qua message git tự sinh: `Merge`, `Revert "`, `fixup!`, `squash!`, `amend!`.
+- Commit message theo diff: `chore/setup: add commit-msg hook to check message format` (tên tạm "setup commitlint" sai vì không có commitlint).
+
+**Câu hỏi của bạn:** không có câu hỏi kiến thức.
+
+**Để sau:**
+- Chạy `git config core.hooksPath .githooks` (repo này **chưa** đặt: hook 05 và 06 chưa chạy).
+- `git add --chmod=+x .githooks/commit-msg`, rồi thử `git commit --allow-empty -m "bad"` / message đúng, rồi `git reset HEAD~1`.
+- Sửa tên tạm hàng 06 trong `.claude/skills/commit-start/references/commit-specs.md` (planner không được sửa `.claude/`).
+- Cân nhắc kiểm lại commit message ở CI (hook bị bỏ qua bởi `--no-verify`).
+
 ## Ôn lại nhanh trước buổi sau
+
+- `commit-msg` nhận gì ở `$1`? Hook trả mã khác 0 thì sao?
+- Vì sao script phải tự bỏ dòng `#` và phần sau dòng scissors?
+- Vì sao đếm độ dài bằng ký tự chứ không bằng byte? `re.ASCII` để làm gì?
+- Vì sao phải bỏ qua `Merge ` và `Revert "`?
 
 - `spotlessCheck` và `spotlessApply` khác nhau thế nào? Vì sao `./gradlew build` fail khi format sai (`check` → `spotlessCheck`)?
 - `core.hooksPath` làm gì? Vì sao không để hook trong `.git/hooks`?
