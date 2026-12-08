@@ -30,3 +30,5 @@ Durable lessons for planning this repo. Short lines. Not per-commit plans.
 - NestJS ports (HEAD): bff 8080, bff-mobile 8081, invoice 3001, product 3002, user-access 3003, authorizer 3004, pdf 3005, media 3006, grpc 5100/5101. d7e7816 had only apps bff + api.
 - Verified by test (commit 08): spring.profiles.default inside an imported classpath yaml works; its -dev variant loads.
 - Mode docs: insert sections by anchoring on the NEXT heading (text lands at end of previous section); fill previous lesson's "(chờ commit)" hash too.
+- Verified 2026-12-08: springdoc-openapi 3.2.1 = Boot 4.2.x (3.2.0 built on 4.1); not in Boot BOM, needs explicit version. Title via @Bean OpenAPI (no springdoc.info.* prop). @WebMvcTest does NOT load springdoc: use @SpringBootTest+@AutoConfigureMockMvc (org.springframework.boot.webmvc.test.autoconfigure), MockMvcTester available. Boot 4.2 ignores X-Forwarded-Prefix unless server.request.header.forwarded.use-prefix=true.
+- NestJS ae9b3e5 setup-swagger.ts has inverted guard (if isDev return): don't copy NestJS logic blindly.

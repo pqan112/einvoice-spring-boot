@@ -4,13 +4,18 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** 08 — `bff` + cấu hình chung trong `common-web` (code xong, chờ bạn commit).
-- **Commit tiếp theo:** 09 — OpenAPI với springdoc cho từng service.
+- **Commit đang làm:** 09 — OpenAPI với springdoc (code xong, chờ bạn commit).
+- **Commit tiếp theo:** 10 — gom docs OpenAPI ở `bff` (Spring Cloud Gateway Server WebMVC).
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
 
+- 2026-12-08 — **springdoc ở commit 09** (tags: `einvoice-spring`, `decision`): `org.springdoc:springdoc-openapi-starter-webmvc-ui` 3.2.1 (hợp Boot 4.2.x; không dùng 3.2.0 vì build trên Boot 4.1) cho `bff` và `invoice`. Không thêm endpoint (spec rỗng; endpoint thật ở 14, 20). Title/version: bean `OpenAPI` trong `OpenApiConfig` mỗi service, không đưa vào `common-web` (lib sẽ phải phụ thuộc springdoc + auto-config). Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Ngoại lệ catalog** (tags: `einvoice-spring`, `decision`): dependency không có trong BOM Boot (springdoc) vào `gradle/libs.versions.toml` ngay, dùng `libs.springdoc.openapi.webmvc.ui`; dependency do BOM Boot quản lý vẫn ghi chuỗi tới commit 57. Lý do: tránh lặp version ở nhiều file. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Tắt Swagger ở prod** (tags: `einvoice-spring`, `decision`): `libs/common-web/src/main/resources/einvoice-common-prod.yaml` đặt `springdoc.api-docs.enabled=false`, `springdoc.swagger-ui.enabled=false`; nạp tự động như biến thể profile của `einvoice-common.yaml`. Không dùng `if` trong code như NestJS `ae9b3e5` (ngược điều kiện: tắt khi dev). Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Pitfall test springdoc** (tags: `einvoice-spring`, `pitfall`): `@WebMvcTest` không nạp auto-config springdoc → dùng `@SpringBootTest` + `@AutoConfigureMockMvc` (`org.springframework.boot.webmvc.test.autoconfigure`) + `MockMvcTester`; MockMvc không áp `server.servlet.context-path` nên test `bff` gọi `/v3/api-docs`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-08 — **Pitfall Boot 4.2 forwarded prefix (cho commit 10)** (tags: `einvoice-spring`, `pitfall`): Boot 4.2 bỏ qua `X-Forwarded-Prefix` trừ khi `server.request.header.forwarded.use-prefix=true`; `server.forward-headers-strategy` deprecated, dùng `server.request.header.forwarded.strategy`. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Chỉ thêm `bff` ở commit 08** (tags: `einvoice-spring`, `decision`): service khác đến cùng tính năng của nó (product 22, user-access 26, authorizer 27, pdf-generator 45/46, media 47, mail 51). Không tạo module rỗng; NestJS `d7e7816` chỉ có `bff` và `api`. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Port 808x** (tags: `einvoice-spring`, `decision`): bff 8080 (công khai), invoice 8081, giữ chỗ product 8082, user-access 8083, authorizer 8084, pdf-generator 8085, media 8086, mail 8087. Mỗi service `server.port: ${PORT:<mặc định>}` + `.env` riêng. Không dùng 3001–3006 của NestJS. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Cấu hình chung = YAML trong `libs/common-web`** (tags: `einvoice-spring`, `decision`): `einvoice-common.yaml` (import `optional:file:.env[.properties]`, `spring.profiles.default: dev`) + `einvoice-common-dev.yaml`; service import bằng `classpath:einvoice-common.yaml`. Không chọn: copy từng service, `application.yaml` trong lib, `EnvironmentPostProcessor`, lib `common-config`. Chưa lưu: MCP memorygraph không kết nối.
@@ -43,8 +48,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 05 | `chore/setup: setup Spotless formatting and tracked pre-commit hook` | ✅ | [C05](lessons/commit-05-git-hooks-spotless.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-05) | 7820328 |
 | 06 | `chore/setup: add commit-msg hook to check message format` | ✅ | [C06](lessons/commit-06-commit-msg-hook.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-06) | df3ecac |
 | 07 | `chore/setup: setup typed configuration with profiles and .env` | ✅ | [C07](lessons/commit-07-global-configuration.md) · [03](spring/03-configuration.md#implementation-commit-07) | aeb2eb3 |
-| 08 | `chore/setup: add bff module and shared base config in common-web` | ✅ | [C08](lessons/commit-08-base-configuration.md) · [03](spring/03-configuration.md#implementation-commit-08) | (chờ commit) |
-| 09 | `chore/setup: setup OpenAPI with springdoc` | ⬜ |  | |
+| 08 | `chore/setup: add bff module and shared base config in common-web` | ✅ | [C08](lessons/commit-08-base-configuration.md) · [03](spring/03-configuration.md#implementation-commit-08) | f70a06b |
+| 09 | `chore/setup: setup OpenAPI with springdoc` | ✅ | [C09](lessons/commit-09-openapi-springdoc.md) · [04](spring/04-web-layer.md#implementation-commit-09) | (chờ commit) |
 | 10 | `chore/setup: aggregate OpenAPI docs at bff` | ⬜ |  | |
 | 11 | `chore/setup: setup servlet filter` | ⬜ |  | |
 | 12 | `chore/setup: setup common response dto` | ⬜ |  | |
@@ -222,7 +227,29 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - Commit 10: thêm BOM Spring Cloud + starter gateway, route sang `invoice`.
 - Chưa test thứ tự chính xác giữa `.env`, `einvoice-common-dev.yaml` và `application-<profile>.yaml` của service.
 
+### 2026-12-08 — Commit 09 (OpenAPI với springdoc)
+
+**Đã làm:** springdoc-openapi 3.2.1 (`springdoc-openapi-starter-webmvc-ui`, qua version catalog) cho `bff` và `invoice`; bean `OpenApiConfig` mỗi service (title `eInvoice bff API` / `eInvoice invoice API`, version `v1`); `libs/common-web/src/main/resources/einvoice-common-prod.yaml` tắt api-docs + swagger-ui ở `prod`; test `OpenApiDocsTest` + `OpenApiDocsDisabledInProdTest` mỗi service. Không thêm endpoint. `./gradlew spotlessApply build` xanh. Đã thấy: `/api/v3/api-docs` (bff) và `/v3/api-docs` (invoice) trả 200, `"paths": {}`; `swagger-ui.html` 302 sang `swagger-ui/index.html`; profile `prod` → 404.
+
+**Quyết định quan trọng:**
+- Cả `bff` và `invoice` có springdoc (commit 10 gom spec của `invoice`); NestJS chỉ `bff`.
+- Không thêm endpoint (`GET /ping` bị loại); endpoint thật ở 14 và 20.
+- springdoc vào `libs.versions.toml` ngay (không có trong BOM Boot); dependency của BOM Boot vẫn ghi chuỗi tới commit 57.
+- 3.2.1, không 3.2.0 (build trên Boot 4.1).
+- Tắt ở `prod` bằng YAML chung trong `common-web`; title theo service trong bean `OpenAPI`, không đưa vào lib.
+- Bản NestJS `ae9b3e5` có lỗi `if (isDev) return` (tắt Swagger khi dev); không chép.
+
+**Câu hỏi của bạn:** không có câu hỏi kiến thức.
+
+**Để sau:**
+- Commit 10: Spring Cloud 2026.0.0 + gateway WebMVC, route tới `invoice` (`StripContextPath` đầu tiên), `server.request.header.forwarded.use-prefix=true` nếu Swagger sau proxy cần prefix.
+- Security scheme (bearer) cho spec ở commit 27/31.
+
 ## Ôn lại nhanh trước buổi sau
+
+- springdoc lấy spec từ đâu? Vì sao không cần code setup như `SwaggerModule.setup`?
+- Vì sao test springdoc dùng `@SpringBootTest` + `@AutoConfigureMockMvc` mà không dùng `@WebMvcTest`? Vì sao test `bff` gọi `/v3/api-docs` không có `/api`?
+- `einvoice-common-prod.yaml` được nạp nhờ cơ chế nào, dù không service nào import nó trực tiếp?
 
 - Vì sao file chung trong `libs/common-web` tên `einvoice-common.yaml` mà không phải `application.yaml`?
 - Key có ở cả `einvoice-common.yaml` và `application.yaml` của service: giá trị nào thắng? Vậy file chung được chứa key gì?

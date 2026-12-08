@@ -1,6 +1,6 @@
 # Commit 08 — service `bff` và cấu hình chung trong `common-web`
 
-- **Commit:** (chờ commit)
+- **Commit:** f70a06b
 - **Kiến thức:** [Thuật ngữ](../spring/03-configuration.md#thuật-ngữ-đọc-trước) · [So sánh NestJS](../spring/03-configuration.md#commit-08-cấu-hình-dùng-chung-giữa-các-service) · [Implementation (commit 08)](../spring/03-configuration.md#implementation-commit-08) · [Common mistakes](../spring/03-configuration.md#common-mistakes)
 
 ## Mục tiêu
