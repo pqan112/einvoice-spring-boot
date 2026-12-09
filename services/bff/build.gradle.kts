@@ -14,5 +14,4 @@ dependencies {
     implementation(libs.spring.cloud.gateway.server.webmvc)
     developmentOnly("org.springframework.boot:spring-boot-devtools")
     implementation(libs.springdoc.openapi.webmvc.ui)
-    testImplementation("org.springframework.boot:spring-boot-starter-webmvc-test")
 }

@@ -8,6 +8,8 @@ paths:
 
 # Coding rules (Java / Spring)
 
+- Read the `code-simplifier` skill before writing or refactoring code. Follow the existing structure and conventions; prefer simple code over new abstractions or layers.
+
 - Java 25: use `record` for DTOs and events, `sealed` + pattern matching `switch` for closed type sets, `var` only when the type is obvious.
 - No Lombok. Records and IDE generation cover it.
 - Constructor injection only (no field `@Autowired`). One constructor, no `@Autowired` needed.
@@ -38,4 +40,4 @@ docs/           PLAN.md, lessons/, spring/, setup/
 
 ## Testing focus
 
-Test what has learning value: service logic, controllers (`@WebMvcTest`), repositories with Testcontainers, saga steps and compensation, Kafka listeners, gRPC contracts.
+No tests before commits 53–54 (user decision). Then test what has learning value: service logic, controllers (`@WebMvcTest`), repositories with Testcontainers, saga steps and compensation, Kafka listeners, gRPC contracts.

@@ -23,6 +23,9 @@ memorygraph-out/
 # claude local overrides
 .claude/settings.local.json
 
+# plan files passed between agents (per commit, throwaway)
+.claude/tmp/
+
 # os / editor
 .DS_Store
 Thumbs.db

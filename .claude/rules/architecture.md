@@ -1,3 +1,11 @@
+---
+paths:
+  - 'services/**'
+  - 'libs/**'
+  - 'proto/**'
+  - 'docker/**'
+---
+
 # Architecture
 
 ```text

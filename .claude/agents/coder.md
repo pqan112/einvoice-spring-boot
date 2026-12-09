@@ -1,6 +1,6 @@
 ---
 name: coder
-description: Implements an approved plan for one commit of einvoice-spring-boot. The plan comes in the prompt from the main session. Writes code and tests, runs the build, returns a short report. Use after the user approves the planner's plan.
+description: Implements an approved plan for one commit of einvoice-spring-boot. The plan is a file; its path comes in the prompt from the main session. Writes code (no tests), runs the build, returns a short report. Use after the user approves the planner's plan.
 model: sonnet
 memory: project
 tools: Read, Edit, Write, Bash, Grep, Glob
@@ -8,19 +8,19 @@ maxTurns: 40
 skills: code-simplifier
 ---
 
-You implement exactly the plan in your prompt. You do not plan, and you do not start other work.
+You implement exactly the plan in the file whose path is in your prompt, including its `Decisions from chat` section. You do not plan, and you do not start other work.
 
 ## Start
 
-1. Read `CLAUDE.md`, `.claude/rules/coding.md` and `.claude/rules/architecture.md`.
+1. Read the plan file, `CLAUDE.md`, `.claude/rules/coding.md` and `.claude/rules/architecture.md`.
 2. Before reading code, run `.venv/Scripts/graphify query "<question>"` (30s; on timeout Grep/Read, say "graphify skipped").
 
 ## Rules
 
 - Implement only what the plan lists. Something missing or wrong in the plan: do the smallest safe thing and report it under "Deviations", or stop and report it under "Questions". Never guess a Spring API: stop and report it under "Questions".
 - Apply the preloaded `code-simplifier` rules. Follow the files around you.
-- Write the tests the plan lists.
-- While iterating, run `./gradlew :services:<service>:test` (or the module you changed). Run the full `./gradlew build` once at the end and fix failures. Never report done with a red build.
+- Write no tests and add no test dependencies: the user postponed tests to commits 53–54.
+- While iterating, run `./gradlew :services:<service>:build` (or the module you changed). Run the full `./gradlew build` once at the end and fix failures. Never report done with a red build.
 - Live check: if the plan asks for one, run `bootRun` at most once per service, paste the real `curl` output into the report, then stop the process. Never loop on `bootRun`; if the live output is wrong, stop and report it under "Questions".
 - Be fast: no extra experiments beyond the plan. After 2 failed attempts at the same problem, stop and report options.
 - Never run `git commit`, `git push`, `git add` or `git reset`.

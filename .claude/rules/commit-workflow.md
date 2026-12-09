@@ -1,53 +1,29 @@
 # Commit workflow
 
-## ONE COMMIT = ONE LEARNING CHECKPOINT
+## One commit = one learning checkpoint
 
-The roadmap is flexible: when I need more study on a topic, I ask for an extra commit and you insert it. Number an inserted commit `NNa` (e.g. `12a`) so later numbers, doc file names and links stay stable; add its row to `commit-specs.md` and `docs/PLAN.md`. Roadmap and per-commit specs: `.claude/skills/commit-start/references/commit-specs.md`.
-The titles there are working titles. I am still learning Spring Boot, so the real scope and message follow what the code actually does.
-Never implement two commits in one step.
+The roadmap is flexible: when I need more study on a topic I ask for an extra commit. Number it `NNa` (e.g. `12a`) so later numbers, doc names and links stay stable, and add its row to `commit-specs.md` and `docs/PLAN.md`. Titles in `.claude/skills/commit-start/references/commit-specs.md` are working titles: the real scope and message follow what the code does. Never implement two commits in one step.
 
-### Before coding (skill `commit-start`)
+- Steps live in the skills: `commit-start` before coding (explain, plan, wait for my go-ahead, implement only that commit) and `commit-finish` after (verify, docs, graphify, memorygraph, commit message, then **STOP**). Never run `git commit`.
 
-1. Explain the concept.
-2. Explain why it matters, and how the NestJS version (`D:\workspace\einvoice`) did it.
-3. Explain the architecture.
-4. List the files that will change.
-5. Explain the implementation plan, including tests.
+## Orchestration
 
-Then wait for my go-ahead and implement ONLY that commit.
-
-### After coding (skill `commit-finish`)
-
-Verify, check the diff against the plan, have `docs-writer` write docs and update `docs/PLAN.md`, refresh graphify and memorygraph, give a commit message, then **STOP**.
-Never run `git commit`. I commit myself, then tell you to continue.
+The main session orchestrates and teaches. Subagents never see the chat: main writes every chat decision into `.claude/tmp/commit-NN-plan.md` (git-ignored, written by `planner`) and passes its path. Review loop: at most 2 fix rounds (`commit-start` step 6). Main does not rerun the build or `bootRun` after the coder reports a green build, unless code changed later. Each agent keeps durable lessons in `.claude/agent-memory/<agent>/MEMORY.md`.
 
 ## Commit message
 
-Write the message **from the actual diff**, not from the working title:
+Write it from the actual diff: read `git status`, `git diff` and new files; name what the code does and what the lesson teaches (e.g. `feat/invoice: create invoice API with Mongo repository`). If the diff covers more or less than the working title, say so, suggest a better title and update `commit-specs.md` and `docs/PLAN.md`. If it holds two unrelated changes, propose two commits with the `git add` paths of each.
 
-1. Read `git status` + `git diff` (and new files).
-2. Name what the code does and what the lesson teaches, in plain words (e.g. `feat/invoice: create invoice API with Mongo repository`).
-3. If the diff covers more or less than the working title, say so and suggest the better title. Update `commit-specs.md` and `docs/PLAN.md` to match.
-4. If the diff holds two unrelated changes, propose two commits and list the paths for each `git add`.
-
-### Format
-
-Same as the NestJS repo (commitlint `headerPattern: /^(\w+)\/([\w-]+): (.+)$/`):
-
-```text
-<type>/<scope>: <subject>
-```
+Format (same as the NestJS commitlint `headerPattern: /^(\w+)\/([\w-]+): (.+)$/`): `<type>/<scope>: <subject>`
 
 - type: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `revert`
 - header 10–160 chars, body lines ≤ 120 chars
-- Examples: `chore/setup: setup swagger`, `feat/mongodb: setup Spring Data MongoDB`
+- examples: `chore/setup: setup swagger`, `feat/mongodb: setup Spring Data MongoDB`
 
 ## Definition of done
 
-- implementation works, `./gradlew build` passes (skip only for a commit with no Java code)
-- important code is tested
-- docs updated (`docs/lessons/`, `docs/spring/`, `docs/PLAN.md`)
-- I can observe the result (endpoint, log, Swagger, container)
-- important decisions explained, review points given
-- commit message given
-- you STOP
+- Implementation works; `./gradlew build` passes (skip only for a commit with no Java code).
+- No tests until commits 53–54 (user decision).
+- Docs updated (`docs/lessons/`, `docs/spring/`, `docs/PLAN.md`).
+- I can observe the result (endpoint, log, Swagger, container).
+- Decisions explained, review points and commit message given, then you STOP.

@@ -7,8 +7,8 @@ description: Finish a commit of the einvoice-spring-boot learning project. Use a
 
 Run the steps in order. Report each result faithfully. If anything fails, fix it or report it; never hide it.
 
-1. Build and live check come from the `reviewer` (it runs `./gradlew build`) and from the live output pasted in the `coder` report. Do not run `bootRun` or the build again yourself, unless the code changed after the reviewer passed. Skip the build only for commits with no Java code; say so.
-2. Check the diff against the approved plan (`git status`, `git diff`, new files): all steps done, no scope creep, tests present. Gaps: send them to the same `coder` with `SendMessage`.
+1. Build and live check come from the `coder` report (green `./gradlew build`, pasted live output). Do not run `bootRun` or the build yourself, unless the code changed after that report. Skip the build only for commits with no Java code; say so.
+2. Check the diff against the approved plan (`git status`, `git diff`, new files): all steps done, no scope creep. Gaps: send them to the same `coder` with `SendMessage`.
 3. Run in parallel, in one script: the `reviewer` (review loop of `commit-start` step 6, max 2 fix rounds) and the agent `docs-writer` (prompt: commit number and title, approved plan summary, diff summary, coder report, my questions and decisions from this chat, NestJS commit hash, memorygraph available or not and the decisions/pitfalls to append under "Quyết định chờ lưu"). It writes `docs/lessons/commit-NN-<slug>.md`, the `docs/spring/` topic doc and `docs/PLAN.md`. If the reviewer FAILs and the coder changes the code, send the change to the same `docs-writer` with `SendMessage`. Skim what it wrote (format in `.claude/rules/docs.md`).
 4. `.venv/Scripts/graphify update .` (120s timeout; on timeout report it).
 5. memorygraph (45s timeout each): store the key decisions (with why) and pitfalls, tags `einvoice-spring` + `decision`/`pitfall`; link a new decision to the one it replaces with relationship type `REPLACES`. On timeout: write them under "Quyết định chờ lưu" in `docs/PLAN.md` (when memorygraph is known down, give them to `docs-writer` in step 3 instead).
