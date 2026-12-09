@@ -4,7 +4,8 @@ Doc này được mở rộng qua nhiều commit. Phần nào do commit nào th�
 
 - Commit 14: gọi `invoice` từ `bff` bằng `@HttpExchange`, tự dựng proxy bằng tay.
 - Commit 15: đổi sang `@ImportHttpServices` + `spring.http.serviceclient.*`, thêm timeout dùng chung, lib `libs/common-http` (xem [Implementation (commit 15)](#implementation-commit-15)).
-- Commit 16, 17 (chưa làm): log lời gọi nội bộ, chuẩn hóa request/response, truyền `processId`.
+- Commit 16: interceptor log lời gọi nội bộ trong `libs/common-http`, đăng ký bằng group configurer (xem [Implementation (commit 16)](#implementation-commit-16)).
+- Commit 17 (chưa làm): chuẩn hóa request/response, truyền `processId`.
 
 ## Thuật ngữ (đọc trước)
 
@@ -23,6 +24,10 @@ Thuật ngữ đã giải thích ở doc khác thì có link, không nhắc lạ
 - **Timeout kết nối / đọc (commit 15):** `connect-timeout` là thời gian tối đa chờ bắt tay TCP với server; `read-timeout` là thời gian tối đa chờ server trả dữ liệu sau khi đã gửi request. Giống gọi điện: connect là chờ máy bên kia đổ chuông, read là chờ người ta trả lời.
 - **`RestClientCustomizer` (commit 15):** bean "chỉnh builder" mà thư viện hoặc bạn đăng ký; Boot chạy nó trên mọi `RestClient.Builder`. Giống bộ lọc áp lên mọi bản sao của khuôn. Gateway có 1 cái, xem pitfall bên dưới.
 - **`ClientHttpRequestFactory` (commit 15):** lớp thật sự mở kết nối HTTP bên dưới `RestClient` (ở đây dựa trên `HttpClient` của JDK). Timeout nằm ở lớp này.
+- **`ClientHttpRequestInterceptor` (thêm ở commit 16):** "trạm kiểm soát" gắn vào `RestClient`: mọi request đi qua nó trước khi ra mạng, và response đi qua nó khi về. Giống nhân viên bảo vệ ở cổng: ghi giờ ra, giờ vào. Nó gọi `execution.execute(request, body)` để cho request đi tiếp.
+- **`RestClientHttpServiceGroupConfigurer` (commit 16):** bean "chỉnh builder" nhưng chỉ áp cho builder của từng **group** HTTP service (như `invoice`), khác `RestClientCustomizer` áp cho mọi builder. Giống dán nhãn chỉ lên hộp của từng nhóm, không đụng khuôn gốc.
+- **Auto-configuration (commit 16):** lớp `@AutoConfiguration` liệt kê trong `AutoConfiguration.imports`; Boot tự nạp khi service có lib trên classpath. Đã giải thích ở [04](04-web-layer.md).
+- **MDC (commit 16):** ngăn kéo gắn theo thread chứa `processId`; mẫu log `%X{processId}` đọc từ đó. Giải thích ở [04](04-web-layer.md).
 - **`-parameters`:** cờ của trình biên dịch Java giữ lại tên tham số (`id`) trong file `.class`. Thiếu cờ này Spring không biết tham số tên gì nếu bạn không ghi tên trong annotation. Xem pitfall bên dưới.
 
 ## What I learned
@@ -56,6 +61,15 @@ Commit 15, NestJS `9b8e9ce`:
 | Env | `TCP_INVOICE_SERVICE_HOST/PORT` trong schema env | `INVOICE_URL` (placeholder trong `application.yaml`) |
 | Lib dùng chung | `libs/configuration` | `libs/common-http` |
 | Timeout | không có | `connect 2s`, `read 5s` trong `einvoice-http.yaml` |
+
+Commit 16, NestJS `a329eb4`:
+
+| Ý | NestJS | Repo này |
+| --- | --- | --- |
+| Nơi log | phía server: `libs/interceptors/src/lib/tcpLogging.interceptor.ts` (`TcpLoggingInterceptor`), gắn bằng `@UseInterceptors` ở `apps/api/src/app/app.controller.ts` | phía client: `libs/common-http/.../HttpClientLoggingInterceptor.java`; phía server đã có `HandlerLoggingInterceptor` (commit 13) |
+| Nội dung | "Start process" / "End process after Nms" + `processId` + `JSON.stringify(param)` | 1 dòng: method, URI, status, ms; không body, không header |
+| Mức log | `Logger.log` (INFO) | DEBUG thành công, WARN khi `IOException` |
+| Áp dụng | từng controller gắn tay | mọi group HTTP, tự động qua auto-configuration |
 
 Khác biệt cốt lõi: Spring không có transport TCP kiểu `@MessagePattern`. Giao tiếp đồng bộ giữa service là HTTP ([`01`](01-architecture-and-communication.md), `.claude/rules/architecture.md`), nên NestJS "gửi message theo tên" thành Spring "gọi method của interface".
 
@@ -254,12 +268,70 @@ Hệ quả timeout: vì đặt toàn cục (`spring.http.clients.*`) nên route 
 
 Tests: skip until commit 53.
 
+## Implementation (commit 16)
+
+Thêm 3 file vào `libs/common-http` (không đổi dependency, không đổi `bff`):
+
+```java
+// libs/common-http/src/main/java/com/einvoice/common/http/HttpClientLoggingInterceptor.java
+public class HttpClientLoggingInterceptor implements ClientHttpRequestInterceptor {
+
+    @Override
+    public ClientHttpResponse intercept(HttpRequest request, byte[] body, ClientHttpRequestExecution execution)
+            throws IOException {
+        long start = System.nanoTime();
+        try {
+            ClientHttpResponse response = execution.execute(request, body);
+            log.debug("HTTP CLIENT >> {} {} -> {} in {} ms",
+                    request.getMethod(), request.getURI(), response.getStatusCode().value(), elapsedMillis(start));
+            return response;
+        } catch (IOException ex) {
+            log.warn("HTTP CLIENT >> {} {} failed in {} ms: {}",
+                    request.getMethod(), request.getURI(), elapsedMillis(start), ex.toString());
+            throw ex;
+        }
+    }
+}
+```
+
+```java
+// CommonHttpAutoConfiguration.java
+@AutoConfiguration
+public class CommonHttpAutoConfiguration {
+
+    @Bean
+    RestClientHttpServiceGroupConfigurer httpClientLoggingConfigurer() {
+        var interceptor = new HttpClientLoggingInterceptor();
+        return groups -> groups.forEachClient((group, builder) -> builder.requestInterceptor(interceptor));
+    }
+}
+```
+
+```text
+# libs/common-http/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+com.einvoice.common.http.CommonHttpAutoConfiguration
+```
+
+"Ma thuật" nằm ở đâu:
+
+1. `bff` phụ thuộc `common-http`, nên `AutoConfiguration.imports` được Boot đọc và bean `httpClientLoggingConfigurer` được đăng ký. Không dòng nào trong `bff` nhắc tới nó.
+2. Khi dựng các group của `@ImportHttpServices` (commit 15), `HttpServiceProxyRegistryFactoryBean` lấy mọi bean `RestClientHttpServiceGroupConfigurer` (đã sắp theo order) và gọi từng cái. `forEachClient` chạy lambda cho builder của từng group (hiện chỉ `invoice`).
+3. `builder.requestInterceptor(interceptor)` thêm interceptor vào danh sách của builder. Order mặc định `LOWEST_PRECEDENCE` nên chạy sau configurer của Boot (properties `HIGHEST_PRECEDENCE + 10`, customizer `0`).
+4. Từ giờ mỗi `invoiceClient.getInvoice(...)` đi qua `intercept(...)`: đo thời gian quanh `execution.execute`, log, trả response nguyên vẹn (không đọc body).
+
+Vì sao `RestClientHttpServiceGroupConfigurer` mà không `RestClientCustomizer`: xem Pitfall (C16) bên dưới. Vì sao DEBUG: dev đã bật `com.einvoice: debug`, prod im lặng. 4xx/5xx từ `invoice` vẫn DEBUG (là response, status nằm trong dòng); chỉ `IOException` mới WARN.
+
+Mẫu dòng log (đọc từ code, chưa chạy): `DEBUG [<processId>] ... HttpClientLoggingInterceptor : HTTP CLIENT >> GET http://localhost:8081/invoices/1 -> 200 in 12 ms`. `processId` là id của `bff`.
+
+Tests: skip until commit 53.
+
 ## Important code
 
 - `libs/invoice-api/.../InvoiceClient.java`: hợp đồng.
 - `services/bff/.../InvoiceClientConfig.java`: (C14) ba lớp nối nhau bằng tay; (C15) chỉ còn `@ImportHttpServices`.
 - `libs/common-http/src/main/resources/einvoice-http.yaml`: (C15) timeout dùng chung.
 - `services/bff/.../InvoiceController.java`: `.data()` bóc phong bì.
+- `libs/common-http/.../HttpClientLoggingInterceptor.java` và `CommonHttpAutoConfiguration.java`: (C16) log lời gọi nội bộ.
 
 ## Common mistakes
 
@@ -271,6 +343,9 @@ Tests: skip until commit 53.
 - **Pitfall (C15): mất fail-fast.** Commit 14 có `@NotNull URI baseUrl` nên thiếu URL thì app không khởi động. Với `spring.http.serviceclient.invoice.base-url` thiếu giá trị chỉ lỗi lúc gọi. Hiện an toàn nhờ default `${INVOICE_URL:http://localhost:8081}`.
 - **Pitfall (C15): file import thắng file gọi nó** (bài commit 08, xem [03](03-configuration.md)). `einvoice-http.yaml` chỉ chứa key service không tự đặt (timeout). Biến OS như `SPRING_HTTP_CLIENTS_READ_TIMEOUT` vẫn thắng cả hai.
 - **Pitfall (C15): `@ImportHttpServices` trong `libs/invoice-api` sẽ sai.** `invoice` cũng phụ thuộc lib đó và sẽ có client gọi chính nó. Annotation đặt ở bên dùng (`bff`).
+- **Pitfall (C16): `RestClientCustomizer` sẽ log và buffer cả traffic gateway.** (Từ đọc mã nguồn, chưa chạy thử.) Boot áp `RestClientCustomizer` cho mọi group **và** bean `RestClient.Builder`; `restClientProxyExchange(RestClient.Builder ...)` của Gateway 5.1.0 dựng client proxy từ bean đó. Interceptor trên builder biến request thành `InterceptingClientHttpRequest` (kế thừa `AbstractBufferingClientHttpRequest`): giữ cả body trong RAM, proxy mất streaming, và route `/api/invoice/**` cũng bị log. `RestClientHttpServiceGroupConfigurer` chỉ chạm builder của group nên tránh được.
+- **Pitfall (C16): interceptor sống sót khi gateway thay request factory.** Timeout (request factory) bị ghi đè (pitfall C15), còn interceptor nằm ở danh sách riêng nên không mất. Không cần `@Order`.
+- **Pitfall (C16): không log body/header.** Body có dữ liệu hóa đơn/khách, header sau này có token. Chỉ log method, URI (kể cả query), status, ms.
 - `invoice` tắt: lời gọi ném `ResourceAccessException` (connection refused), rơi vào `GlobalExceptionHandler` thành `500 ProblemDetail`. 4xx/5xx từ `invoice` thành `HttpClientErrorException`/`HttpServerErrorException`, cũng 500. Map đúng mã ở commit 24.
 - Hai `processId` khác nhau cho 1 lời gọi (`bff` và `invoice`) tới commit 17.
 
@@ -284,6 +359,10 @@ Tests: skip until commit 53.
 - (C15) `@ImportHttpServices` kích hoạt những gì? Thiếu nó thì Boot có dựng proxy không?
 - (C15) Vì sao timeout đặt ở `spring.http.clients.*` chứ không `spring.http.serviceclient.invoice.*` trong `bff`?
 
+- (C16) `RestClientCustomizer` và `RestClientHttpServiceGroupConfigurer` khác nhau ở đâu? Vì sao dùng cái sau cho interceptor trong `bff`?
+- (C16) Vì sao interceptor không mất khi gateway thay `ClientHttpRequestFactory`, còn timeout theo group thì mất?
+- (C16) Vì sao log thành công ở DEBUG và không log body?
+
 ## Things I should remember
 
 - Interface là hợp đồng, proxy là thứ chạy; không có class implement do mình viết.
@@ -292,6 +371,8 @@ Tests: skip until commit 53.
 - `RestClient` chỉ là động cơ, code nghiệp vụ gọi interface.
 - (C15) Group `invoice` = tên trong annotation = khóa trong `spring.http.serviceclient.invoice.*`.
 - (C15) Có gateway trong cùng service thì timeout phải toàn cục.
+- (C16) Muốn chỉnh client của `@HttpExchange` mà không đụng gateway: dùng `RestClientHttpServiceGroupConfigurer`, không dùng `RestClientCustomizer`.
+- (C16) Interceptor bọc lời gọi thật: thấy URL cuối, status, thời gian; ném lại `IOException`, không nuốt.
 
 ## Exercises
 
@@ -300,5 +381,5 @@ Gợi ý và đáp án (bạn không cần tự làm, chỉ để hiểu):
 1. Bỏ `("id")` ở `@PathVariable` trong `InvoiceClient`, chạy `bff`, gọi `/api/invoices/42`. Lỗi gì, ở đâu? (Dự đoán: lỗi lúc gọi vì không resolve được tên tham số; thử để xác nhận.)
 2. Đổi `INVOICE_URL=http://localhost:9999` rồi gọi lại. Log `bff` ghi exception gì?
 3. So hai lệnh: `curl http://localhost:8080/api/invoices/42` và `curl http://localhost:8080/api/invoice/invoices/42`. `processId` và `data` khác/giống ra sao, vì sao?
-4. (C15) Chạy `bff` với `INVOICE_URL=http://10.255.255.1:8081`, đo `time curl ...`. Mất bao lâu, log exception gì? Đổi `connect-timeout` thành `500ms` trong `einvoice-http.yaml` và thử lại.
+4. (C15) Chạy `bff` với `INVOICE_URL=http://10.255.255.1:8081`, đo `time curl ...`. Mất bao lâu, log exception gì? Đổi `connect-timeout` thành `500ms` trong `einvoice-http.yaml` và thử lại. (C16) Dòng `HTTP CLIENT >> ... failed in N ms` ghi N xấp xỉ bao nhiêu?
 5. (C15) Thêm `spring.http.serviceclient.invoice.read-timeout: 1ms` vào `application.yaml` của `bff`. Timeout có hiệu lực không? (Dự đoán từ pitfall: không. Thử để xác nhận.)

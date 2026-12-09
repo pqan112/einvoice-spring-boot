@@ -4,8 +4,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** 15 xong, chờ bạn commit (shared HTTP service client config).
-- **Commit tiếp theo:** 16 — log internal HTTP calls.
+- **Commit đang làm:** 16 — log internal HTTP calls (xong, chờ bạn commit).
+- **Commit tiếp theo:** 17 — standardize internal request and response (truyền `processId`, chuẩn phong bì nội bộ).
 
 ## Quyết định chờ lưu
 
@@ -84,7 +84,7 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 13 | `chore/setup: setup exception handler and logging interceptor` (diff khớp; gợi ý message: `feat/web: add global exception handler with ProblemDetail and handler logging interceptor`) | ✅ | [C13](lessons/commit-13-exception-handler.md) · [04](spring/04-web-layer.md#implementation-commit-13) | (chờ commit) |
 | 14 | `feat/http-client: call invoice service from bff with HttpExchange` (diff khớp) | ✅ | [C14](lessons/commit-14-http-exchange-client.md) · [05](spring/05-http-interface-client.md#implementation-commit-14) | (chờ commit) |
 | 15 | `feat/config: shared HTTP service client config` (diff khớp) | ✅ | [C15](lessons/commit-15-shared-http-client-config.md) · [05](spring/05-http-interface-client.md#implementation-commit-15) | (chờ commit) |
-| 16 | `chore/setup: log internal HTTP calls` | ⬜ |  | |
+| 16 | `chore/setup: log internal HTTP calls` (diff khớp) | ✅ | [C16](lessons/commit-16-log-internal-http-calls.md) · [05](spring/05-http-interface-client.md#implementation-commit-16) | (chờ commit) |
 | 17 | `feat/http-client: standardize internal request and response` | ⬜ |  | |
 | 18 | `feat/resolver: resolve request data with argument resolver` | ⬜ |  | |
 | 19 | `feat/mongodb: setup Spring Data MongoDB` | ⬜ |  | |
@@ -398,7 +398,29 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - Commit 24: map lỗi timeout/connect thành mã phù hợp (hiện 500).
 - Khi thêm service thứ hai gọi HTTP: xem lại timeout toàn cục có đủ không.
 
+### 2026-12-09 — Commit 16 (log lời gọi HTTP nội bộ)
+
+**Đã làm:** `libs/common-http`: `HttpClientLoggingInterceptor` (`ClientHttpRequestInterceptor`; DEBUG `HTTP CLIENT >> METHOD URI -> status in N ms`; `IOException` thì WARN rồi ném lại; không log body/header), `CommonHttpAutoConfiguration` (`@Bean RestClientHttpServiceGroupConfigurer`, `forEachClient` → `requestInterceptor`), `AutoConfiguration.imports`. Không dependency mới, không sửa `bff`/`invoice`, không test. `./gradlew spotlessApply build` xanh (5s, báo cáo coder), reviewer PASS không finding. Chưa chạy `bootRun`: các lệnh `curl` trong [lesson 16](lessons/commit-16-log-internal-http-calls.md#quan-sát-how-to-see-it-running) bạn tự chạy.
+
+**Quyết định quan trọng:**
+- Log phía client (NestJS `a329eb4` log phía server bằng `TcpLoggingInterceptor`; server đã có `HandlerLoggingInterceptor` ở commit 13).
+- Đăng ký bằng group configurer, không `RestClientCustomizer`: customizer chạm cả `RestClient.Builder` của gateway, log traffic proxy và buffer body (từ đọc mã nguồn, chưa chạy thử).
+- Interceptor ở danh sách riêng nên không mất khi gateway thay request factory; không cần `@Order`.
+- Bạn duyệt: thành công DEBUG, 5xx vẫn DEBUG (status trong dòng), log URI đầy đủ có query. Không log body/header.
+
+**Câu hỏi của bạn:** không có câu hỏi kiến thức; bạn duyệt toàn bộ đề xuất của planner.
+
+**Để sau:**
+- Chạy thử 3 kịch bản ở lesson 16 (có log, gateway không log, `invoice` tắt → WARN) để xác nhận pitfall customizer.
+- Commit 17: truyền `processId` qua header (dòng log hiện mang id của `bff`, `invoice` ghi id khác) + chuẩn phong bì nội bộ.
+- Commit 24: map lỗi downstream; dòng WARN hiện chỉ cho `IOException`.
+- Query string trong URI log: xem lại nếu sau này có dữ liệu nhạy cảm trong query.
+
 ## Ôn lại nhanh trước buổi sau
+
+- `RestClientCustomizer` khác `RestClientHttpServiceGroupConfigurer` ở đâu? Vì sao customizer sẽ làm gateway log và buffer body?
+- Vì sao interceptor không mất khi gateway thay `ClientHttpRequestFactory`, trong khi timeout theo group thì mất?
+- Vì sao log client ở DEBUG, không log body/header, và `IOException` được ném lại sau khi log?
 
 - `@ImportHttpServices` kích hoạt những gì (registry, auto-configuration)? Vì sao đặt ở `bff` chứ không ở `libs/invoice-api`?
 - Vì sao timeout đặt ở `spring.http.clients.*` mà không theo group `invoice`? Gateway liên quan thế nào?
