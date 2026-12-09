@@ -1,4 +1,4 @@
-# Commit specs (62, count may change)
+# Commit specs (flexible: extra commits are inserted as `NNa` when a topic needs more study)
 
 Columns: working title · matching NestJS commit in `D:\workspace\einvoice` · topic doc in `docs/spring/` · scope.
 

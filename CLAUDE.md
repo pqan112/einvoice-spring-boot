@@ -37,11 +37,9 @@ When a commit has a NestJS counterpart, compare with the real files in `D:\works
 docker compose up -d                 # infrastructure (Mongo, Postgres, Kafka, Redis, Keycloak, ...)
 ```
 
-(Commands above exist from commit 03 on. Commits 01–02 have no Java code.)
-
 ## Most important rule: commit workflow
 
-**ONE COMMIT = ONE LEARNING CHECKPOINT. About 62 commits (count may change), working titles in `.claude/skills/commit-start/references/commit-specs.md`.**
+**ONE COMMIT = ONE LEARNING CHECKPOINT. The roadmap is flexible: I add commits when a topic needs more study. Working titles in `.claude/skills/commit-start/references/commit-specs.md`.**
 
 Commit messages are written from the actual diff, not copied from the working title (see `.claude/rules/commit-workflow.md`).
 
@@ -77,7 +75,7 @@ Commit messages are written from the actual diff, not copied from the working ti
 | ----------------------------------- | ------------------------------------------------------------- |
 | `.claude/rules/commit-workflow.md` | commit steps, commit message format, definition of done       |
 | `.claude/rules/teaching.md`        | how to explain, what not to introduce                         |
-| `.claude/rules/coding.md`          | Java/Spring code rules (scoped to `**/*.java`, `**/*.kts`)   |
+| `.claude/rules/coding.md`          | Java/Spring code rules (scoped to `**/*.java`, `**/*.kts`, `**/*.toml`, `**/*.proto`) |
 | `.claude/rules/architecture.md`    | services, communication choices and why                       |
 | `.claude/rules/docs.md`            | docs layout: `docs/lessons/` + `docs/spring/` (`docs/**`)    |
 | `.claude/rules/memory-graph.md`    | memorygraph rules, timeouts and fallback                      |
@@ -85,18 +83,19 @@ Commit messages are written from the actual diff, not copied from the working ti
 | Skill             | Use                                                                                         |
 | ----------------- | ------------------------------------------------------------------------------------------- |
 | `commit-start`    | before coding a commit: recall state, explain, plan, wait for go-ahead                      |
-| `commit-finish`   | after coding: verify, docs (planner), graphify, memorygraph, commit message, STOP       |
+| `commit-finish`   | after coding: reviewer + docs-writer in parallel, graphify, memorygraph, commit message, STOP |
 | `code-simplifier` | before writing or changing code                                                             |
 | `graphify`        | query or refresh the code graph                                                             |
 
 | Agent               | Use                                                                                     |
 | ------------------- | --------------------------------------------------------------------------------------- |
 | `spring-researcher` | look up current Spring / library docs before coding an unverified feature              |
-| `planner`           | Opus. Mode plan: plans a commit from graphify, memorygraph, docs, NestJS. Mode docs: writes commit docs under `docs/`. Never touches code |
+| `planner`           | Opus. Plans a commit from graphify, memorygraph, docs, NestJS. Never touches files |
+| `docs-writer`       | Sonnet. Writes commit docs under `docs/` (lesson, topic doc, PLAN.md) from the diff. Never touches code. Runs in parallel with `reviewer` |
 | `coder`             | Sonnet. Implements the approved plan given in its prompt, runs the build, returns a report             |
 | `reviewer`          | Sonnet, read-only. Checks the diff vs plan, rules and build; returns PASS or FAIL with findings. Never fixes |
 
-The main session orchestrates and teaches (Claude Code docs pattern: each subagent returns to main, main passes context to the next). `planner` (Opus) returns a plan; main teaches it and waits for my go-ahead; main gives the approved plan plus every decision from the chat to `coder` (Sonnet), since subagents never see the conversation. Then main sends the diff to `reviewer`; on FAIL main sends the findings to the same coder with `SendMessage` and asks the same reviewer to re-check (`SendMessage`). At most 2 fix rounds; PASS ends the loop at once; still FAIL after 2 rounds: stop and show me the open findings. Other follow-up fixes go to the same coder with `SendMessage` (it keeps its context). Each agent keeps durable lessons in its own `.claude/agent-memory/<agent>/MEMORY.md` (`memory: project`). After the code is done, main sends the diff, the chat questions and decisions to the same planner with `SendMessage`; it writes the docs. Main teaches concepts, checks plan vs chat and diff vs plan, answers me and proposes the commit message. The `reviewer` never edits files.
+The main session orchestrates and teaches; subagents never see the chat, so main passes them the approved plan and every decision from the chat. Flow and review loop (max 2 fix rounds): `commit-start` step 6 and `commit-finish` step 3. Main does not rerun the build or `bootRun` after the reviewer passes. Each agent keeps durable lessons in `.claude/agent-memory/<agent>/MEMORY.md`.
 
 ## Lesson progress
 

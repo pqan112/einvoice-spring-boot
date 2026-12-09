@@ -13,7 +13,7 @@ You may use AI to write code, but the purpose is learning.
 - Prefer simple code over premature abstractions.
 - Explain every new term in plain words the first time it appears: in the commit-start plan, in chat, and in the topic doc's `Thuật ngữ (đọc trước)` section. Never assume jargon is known (e.g. bean, proxy, classpath, auto-configuration). Use an everyday analogy or a concrete example.
 
-Do NOT introduce anything the 61-commit roadmap does not need:
+Do NOT introduce anything the commit roadmap does not need:
 
 - Kubernetes, service mesh
 - Eureka / Config Server (Docker DNS + env vars are enough)

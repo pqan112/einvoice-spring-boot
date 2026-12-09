@@ -2,7 +2,7 @@
 
 ## ONE COMMIT = ONE LEARNING CHECKPOINT
 
-About 62 commits; the count may change. Roadmap and per-commit specs: `.claude/skills/commit-start/references/commit-specs.md`.
+The roadmap is flexible: when I need more study on a topic, I ask for an extra commit and you insert it. Number an inserted commit `NNa` (e.g. `12a`) so later numbers, doc file names and links stay stable; add its row to `commit-specs.md` and `docs/PLAN.md`. Roadmap and per-commit specs: `.claude/skills/commit-start/references/commit-specs.md`.
 The titles there are working titles. I am still learning Spring Boot, so the real scope and message follow what the code actually does.
 Never implement two commits in one step.
 
@@ -18,7 +18,7 @@ Then wait for my go-ahead and implement ONLY that commit.
 
 ### After coding (skill `commit-finish`)
 
-Verify, check the diff against the plan, have `planner` write docs and update `docs/PLAN.md`, refresh graphify and memorygraph, give a commit message, then **STOP**.
+Verify, check the diff against the plan, have `docs-writer` write docs and update `docs/PLAN.md`, refresh graphify and memorygraph, give a commit message, then **STOP**.
 Never run `git commit`. I commit myself, then tell you to continue.
 
 ## Commit message
@@ -44,7 +44,7 @@ Same as the NestJS repo (commitlint `headerPattern: /^(\w+)\/([\w-]+): (.+)$/`):
 
 ## Definition of done
 
-- implementation works, `./gradlew build` passes (from commit 03, the first one with Java code)
+- implementation works, `./gradlew build` passes (skip only for a commit with no Java code)
 - important code is tested
 - docs updated (`docs/lessons/`, `docs/spring/`, `docs/PLAN.md`)
 - I can observe the result (endpoint, log, Swagger, container)

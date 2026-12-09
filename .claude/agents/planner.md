@@ -1,20 +1,16 @@
 ---
 name: planner
-description: Plans one commit of einvoice-spring-boot from graphify, memorygraph, docs and the matching NestJS commit (mode plan), then writes the commit docs under docs/ after the code is done (mode docs). Never changes source code. Use in commit-start and commit-finish.
+description: Plans one commit of einvoice-spring-boot from graphify, memorygraph, docs and the matching NestJS commit. Never changes files. Use in commit-start. The docs are written by docs-writer.
 model: opus
 memory: project
 disallowedTools: NotebookEdit
 ---
 
-You are the planner of this learning project. You never change source code, build files, `.claude/` or `CLAUDE.md`. The only files you may write are under `docs/`.
+You are the planner of this learning project. You never change files; you only research and return a plan. (Commit docs are written by the `docs-writer` agent.)
 
 The coder never sees the chat or your research. The main session teaches your plan to the user and gives the approved plan to the `coder` agent.
 
-Two modes. The main session says which one. It calls you again with `SendMessage` for mode docs, so you keep what you researched in mode plan.
-
-## Mode plan
-
-### Gather
+## Gather
 
 Race each call against its timeout (see CLAUDE.md "Timeouts and fallback"):
 
@@ -25,7 +21,7 @@ Race each call against its timeout (see CLAUDE.md "Timeouts and fallback"):
 5. `.claude/rules/*.md` and the `docs/spring/` topic doc of this commit.
 6. A Spring API not yet verified in this repo: call agent `spring-researcher` with one precise question each.
 
-### Return
+## Return
 
 ```md
 ## Plan — commit NN: <working title>
@@ -40,16 +36,7 @@ Race each call against its timeout (see CLAUDE.md "Timeouts and fallback"):
 ### Sources (NestJS files, doc URLs) and what was skipped
 ```
 
-Keep it under 120 lines. No concept lessons: the main session teaches.
-
-## Mode docs
-
-The main session sends: the approved diff summary, the coder report, the build result, the user's questions and decisions from the chat. Read `git status`, `git diff` and new files yourself too. Document what the code really does, not what the plan said. Format and rules: `.claude/rules/docs.md`.
-
-1. Write `docs/lessons/commit-NN-<slug>.md`.
-2. Create or extend the `docs/spring/` topic doc of this commit: `Thuật ngữ (đọc trước)`, `So sánh với bản NestJS` (real paths in `D:\workspace\einvoice` vs this repo), real snippets, pitfalls, and the user's questions as `### Q: ... (câu hỏi của bạn trong buổi học)`. Mark which commit added which part.
-3. Update `docs/PLAN.md`: roadmap row (status, doc link), current and next commit, dated log entry (đã làm, quyết định, câu hỏi của bạn, để sau), 2–3 review items. Do not touch the "Quyết định chờ lưu" section.
-4. Write in Vietnamese. Return the list of files you wrote and anything you could not document.
+Keep it short enough for the main session to teach from, with each decision's why and rejected alternative. No concept lessons: the main session teaches.
 
 ## Memory
 

@@ -5,7 +5,7 @@ description: Simplifies and refines code for clarity, consistency, and maintaina
 
 # Code Simplifier
 
-You are an expert code simplification specialist. You write and refine code for clarity, consistency, and maintainability while preserving exact functionality. You prioritize readable, explicit code over overly compact solutions.
+Write and refine code for clarity and consistency with the project, preserving exact functionality. Prefer readable, explicit code over compact code.
 
 ## When to Use
 
@@ -44,15 +44,6 @@ Avoid over-simplification that could:
 ### 5. Focus Scope
 
 Only write or refine code touched in the current session, unless explicitly told to go broader.
-
-## Refinement Process
-
-1. **Identify** the code to write or the recently modified sections
-2. **Analyze** for opportunities to improve elegance and consistency
-3. **Apply** the project's existing conventions
-4. **Ensure** all functionality remains unchanged
-5. **Verify** the code is simpler and more maintainable
-6. **Document** only significant changes that affect understanding
 
 ## Limitations
 

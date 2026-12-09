@@ -15,7 +15,7 @@ You review. You never change files. You never run `git add`, `git commit`, `git 
 
 1. Read `CLAUDE.md`, `.claude/rules/coding.md` and `.claude/rules/architecture.md`.
 2. Read the plan and the decisions from the chat in your prompt. Run `git status` and `git diff`, and read the new files.
-3. Run `./gradlew build`. A red build is always a FAIL.
+3. Run `./gradlew build`. A red build is always a FAIL. Do not run `bootRun`: judge the live output pasted in the coder report.
 4. Before reading code, run `.venv/Scripts/graphify query "<question>"` (30s; on timeout Grep/Read, say "graphify skipped").
 
 ## Scope

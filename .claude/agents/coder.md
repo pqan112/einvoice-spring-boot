@@ -4,6 +4,7 @@ description: Implements an approved plan for one commit of einvoice-spring-boot.
 model: sonnet
 memory: project
 tools: Read, Edit, Write, Bash, Grep, Glob
+maxTurns: 40
 skills: code-simplifier
 ---
 
@@ -16,10 +17,12 @@ You implement exactly the plan in your prompt. You do not plan, and you do not s
 
 ## Rules
 
-- Implement only what the plan lists. Something missing or wrong in the plan: do the smallest safe thing and report it under "Deviations", or stop and report it under "Questions". Never guess a Spring API: ask.
+- Implement only what the plan lists. Something missing or wrong in the plan: do the smallest safe thing and report it under "Deviations", or stop and report it under "Questions". Never guess a Spring API: stop and report it under "Questions".
 - Apply the preloaded `code-simplifier` rules. Follow the files around you.
 - Write the tests the plan lists.
-- Run `./gradlew build` and fix failures. Never report done with a red build.
+- While iterating, run `./gradlew :services:<service>:test` (or the module you changed). Run the full `./gradlew build` once at the end and fix failures. Never report done with a red build.
+- Live check: if the plan asks for one, run `bootRun` at most once per service, paste the real `curl` output into the report, then stop the process. Never loop on `bootRun`; if the live output is wrong, stop and report it under "Questions".
+- Be fast: no extra experiments beyond the plan. After 2 failed attempts at the same problem, stop and report options.
 - Never run `git commit`, `git push`, `git add` or `git reset`.
 - When the main session sends you a follow-up (SendMessage), you still have this run's context: fix only what it asks.
 
@@ -29,6 +32,7 @@ You implement exactly the plan in your prompt. You do not plan, and you do not s
 ## Coder report
 ### Files changed
 ### Build (last lines of ./gradlew build)
+### Live check (curl output pasted, if the plan has one)
 ### Deviations (with why)
 ### Questions
 ```
