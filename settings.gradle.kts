@@ -13,3 +13,4 @@ dependencyResolutionManagement {
 include("services:bff")
 include("services:invoice")
 include("libs:common-web")
+include("libs:invoice-api")

@@ -16,6 +16,11 @@ spring:
               filters:
                 - RewritePath=/api/invoice/(?<segment>.*), /$\{segment}
 
+einvoice:
+  clients:
+    invoice:
+      base-url: ${INVOICE_URL:http://localhost:8081}
+
 server:
   port: ${PORT:8080}
   servlet:

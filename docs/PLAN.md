@@ -4,12 +4,16 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** không có (commit 13 xong, chờ bạn commit).
-- **Commit tiếp theo:** 14 — call invoice service from bff with HttpExchange.
+- **Commit đang làm:** 14 — call invoice service from bff with HttpExchange (đã xong, chờ bạn commit).
+- **Commit tiếp theo:** 15 — shared HTTP service client config.
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
+
+- 2026-12-09 — **HttpExchange ở commit 14** (tags: `einvoice-spring`, `decision`): hợp đồng HTTP nội bộ nằm trong lib mới `libs/invoice-api` (`InvoiceClient` `@HttpExchange("/invoices")` + record `InvoiceDto`), `bff` và `invoice` cùng phụ thuộc. Proxy dựng tay trong `bff` `InvoiceClientConfig` (`RestClient.Builder` Boot → `RestClientAdapter` → `HttpServiceProxyFactory`); commit 15 đổi sang `@ImportHttpServices`. URL qua record tạm `InvoiceClientProperties` (`einvoice.clients.invoice.base-url`, `${INVOICE_URL:http://localhost:8081}`). Client trả `ResponseDto<InvoiceDto>`; `bff` trả `.data()` và advice bọc lại bằng `processId` của `bff`. `bff` `GET /api/invoices/{id}` → `invoice` `GET /invoices/{id}`, khác route gateway `/api/invoice/**`. `bff` khai tường minh `spring-boot-starter-restclient` + `spring-boot-starter-validation`. Không chọn: OpenFeign, `RestClient` trong code nghiệp vụ, gRPC, interface + DTO copy trong `bff`, controller `implements` client interface, `@ImportHttpServices` ngay, `RestClient.create()`, `@Value`, `invoice` trả `String`, chuyển nguyên phong bì `invoice`, map lỗi/timeout/log/propagate `processId` (commit 24/15/16/17). Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **Pitfall `-parameters` trong libs (commit 14)** (tags: `einvoice-spring`, `pitfall`): `spring-library` không áp plugin Boot nên không có `-parameters`; interface `@HttpExchange` trong `libs/` phải ghi `@PathVariable("id")` tường minh, không thì proxy không biết tên tham số (lỗi lúc chạy). Controller trong `services/` không bị. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **Pitfall `RestClient.Builder` prototype (commit 14)** (tags: `einvoice-spring`, `pitfall`): bean `RestClient.Builder` của Boot là prototype, mỗi chỗ inject nhận bản sao; gọi `.baseUrl()` trên bản của mình, không giữ builder chung; `RestClient.create()` bỏ qua cấu hình Boot (converter, customizer). Chưa lưu: MCP memorygraph không kết nối.
 
 - 2026-12-09 — **GlobalExceptionHandler + HandlerLoggingInterceptor ở commit 13** (tags: `einvoice-spring`, `decision`): trong `libs/common-web`, đăng ký bằng `@Bean` trong `CommonWebAutoConfiguration` (`GlobalExceptionHandler` và `WebMvcConfigurer` thêm interceptor). `GlobalExceptionHandler` = `@RestControllerAdvice` toàn cục KHÔNG `basePackages`, `extends ResponseEntityExceptionHandler`; body lỗi = `ProblemDetail` + property `processId` cấp trên cùng (không bọc `ResponseDto`); `@ExceptionHandler(Exception.class)` → 500 không `detail` (message, tên class, stack chỉ ở log); log ở 1 chỗ qua override `handleExceptionInternal` (5xx ERROR + stack, 4xx WARN 1 dòng, không URI); `processId` thêm ở `createResponseEntity`. `HandlerLoggingInterceptor`: DEBUG `HANDLER >> Bean#method in N ms`, chỉ `HandlerMethod`. Không đặt `spring.mvc.problemdetails.enabled` (handler của Boot lùi khi đã có `ResponseEntityExceptionHandler`); không route ném lỗi tạm; giữ `instance`. Không chọn: lỗi dạng `ResponseDto`, advice tự viết handler từng exception, log trong từng handler, interceptor INFO, `basePackages`. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-09 — **Pitfall exception handler (commit 13)** (tags: `einvoice-spring`, `pitfall`): `@RestControllerAdvice(basePackages=...)` không áp cho handler có type `null` (404 static resource, `HandlerFunction` của gateway) → lỗi rơi về `/error` của Boot; property `ProblemDetail` ra JSON cấp trên cùng nhờ `ProblemDetailJacksonMixin` của Boot; `ResponseEntityExceptionHandler` có field `logger` commons-logging (protected) nên dùng SLF4J logger riêng. Chưa lưu: MCP memorygraph không kết nối.
@@ -77,7 +81,7 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 11 | `chore/setup: setup servlet filter` | ✅ | [C11](lessons/commit-11-servlet-filter.md) · [04](spring/04-web-layer.md#implementation-commit-11) | b9d0a56 |
 | 12 | `chore/setup: setup common response dto` (message thật: common JSON envelope `ResponseDto` + advice tự bọc body) | ✅ | [C12](lessons/commit-12-response-dto.md) · [04](spring/04-web-layer.md#implementation-commit-12) | b43afdf |
 | 13 | `chore/setup: setup exception handler and logging interceptor` (diff khớp; gợi ý message: `feat/web: add global exception handler with ProblemDetail and handler logging interceptor`) | ✅ | [C13](lessons/commit-13-exception-handler.md) · [04](spring/04-web-layer.md#implementation-commit-13) | (chờ commit) |
-| 14 | `feat/http-client: call invoice service from bff with HttpExchange` | ⬜ |  | |
+| 14 | `feat/http-client: call invoice service from bff with HttpExchange` (diff khớp) | ✅ | [C14](lessons/commit-14-http-exchange-client.md) · [05](spring/05-http-interface-client.md#implementation-commit-14) | (chờ commit) |
 | 15 | `feat/config: shared HTTP service client config` | ⬜ |  | |
 | 16 | `chore/setup: log internal HTTP calls` | ⬜ |  | |
 | 17 | `feat/http-client: standardize internal request and response` | ⬜ |  | |
@@ -354,7 +358,32 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - 500 khi gateway proxy thất bại chưa xác minh (jar gateway không có source): xem khi chạy thật.
 - Test cho handler và interceptor hoãn tới commit 53–54.
 
+### 2026-12-09 — Commit 14 (`bff` gọi `invoice` bằng `@HttpExchange`)
+
+**Đã làm:** lib mới `libs/invoice-api` (`InvoiceClient` `@HttpExchange("/invoices")`, record `InvoiceDto`); `invoice`: `InvoiceController` `GET /invoices/{id}`; `bff`: `InvoiceClientConfig` (dựng proxy tay: `RestClient.Builder` → `RestClientAdapter` → `HttpServiceProxyFactory`), `InvoiceClientProperties` (`einvoice.clients.invoice.base-url`), `@ConfigurationPropertiesScan`, `InvoiceController` `GET /api/invoices/{id}` trả `.data()`; dependency `spring-boot-starter-restclient` + `spring-boot-starter-validation` ở `bff`. Không test. `./gradlew spotlessApply build` xanh (16s, báo cáo coder), reviewer PASS vòng 2 (vòng 1 FAIL: thiếu `@PathVariable("id")` tường minh vì lib không có `-parameters`). Chưa chạy `curl`: lệnh trong [lesson 14](lessons/commit-14-http-exchange-client.md#quan-sát-how-to-see-it-running) bạn tự chạy.
+
+**Quyết định quan trọng:**
+- HTTP + `@HttpExchange` thay TCP của NestJS `ef3130c`; không OpenFeign, `RestClient` trực tiếp, gRPC.
+- Hợp đồng trong lib `libs/invoice-api` (bạn duyệt, kể cả tên lib); không copy record.
+- Proxy dựng tay; commit 15 đổi sang `@ImportHttpServices`. `InvoiceClientProperties` là tạm.
+- Mỗi hop 1 phong bì: client trả `ResponseDto<InvoiceDto>`, `bff` bóc `.data()` và bọc lại bằng `processId` của `bff`.
+- Path `GET /api/invoices/{id}` (bạn duyệt); 2 đường tới `invoice`: gateway `/api/invoice/**` (byte, phong bì `invoice`) và HttpExchange (phong bì `bff`); 2 `processId` khác nhau tới commit 17.
+- Không làm: map lỗi (24), timeout (15), log lời gọi (16), truyền `processId` (17). `invoice` tắt → `bff` 500 `ProblemDetail`, log `ResourceAccessException`.
+
+**Câu hỏi của bạn:** không có câu hỏi kiến thức; bạn duyệt toàn bộ đề xuất của planner.
+
+**Để sau:**
+- Commit 15: bỏ `InvoiceClientProperties` + `InvoiceClientConfig`, dùng `@ImportHttpServices` + `spring.http.serviceclient.invoice.base-url`; thêm timeout.
+- Commit 16–17: log lời gọi nội bộ, chuẩn phong bì, truyền `processId`.
+- Commit 20: thay controller demo bằng CRUD thật; commit 24: map lỗi downstream.
+- Mọi interface `@HttpExchange` trong `libs/` phải ghi tên `@PathVariable("...")`/`@RequestParam("...")` tường minh.
+
 ## Ôn lại nhanh trước buổi sau
+
+- `RestClient`, `RestClientAdapter`, `HttpServiceProxyFactory` mỗi cái làm gì? Proxy của `InvoiceClient` được sinh lúc nào?
+- Vì sao `@PathVariable("id")` phải ghi tên trong `libs/` mà ở `services/` thì không?
+- Vì sao `bff` bóc `.data()` rồi để advice bọc lại thay vì trả nguyên phong bì của `invoice`?
+- `/api/invoice/invoices/42` (gateway) và `/api/invoices/42` (HttpExchange) khác nhau ở đâu (phong bì, `processId`, cơ chế)?
 
 - `@ExceptionHandler` chọn method theo exception gần nhất nghĩa là gì? Vì sao kế thừa `ResponseEntityExceptionHandler` thay vì tự viết từng handler?
 - Vì sao advice lỗi không có `basePackages`, trong khi `ResponseDtoAdvice` có? (handler type `null`)
