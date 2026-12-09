@@ -4,12 +4,13 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** 14 — call invoice service from bff with HttpExchange (đã xong, chờ bạn commit).
-- **Commit tiếp theo:** 15 — shared HTTP service client config.
+- **Commit đang làm:** 15 xong, chờ bạn commit (shared HTTP service client config).
+- **Commit tiếp theo:** 16 — log internal HTTP calls.
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
+
 
 - 2026-12-09 — **HttpExchange ở commit 14** (tags: `einvoice-spring`, `decision`): hợp đồng HTTP nội bộ nằm trong lib mới `libs/invoice-api` (`InvoiceClient` `@HttpExchange("/invoices")` + record `InvoiceDto`), `bff` và `invoice` cùng phụ thuộc. Proxy dựng tay trong `bff` `InvoiceClientConfig` (`RestClient.Builder` Boot → `RestClientAdapter` → `HttpServiceProxyFactory`); commit 15 đổi sang `@ImportHttpServices`. URL qua record tạm `InvoiceClientProperties` (`einvoice.clients.invoice.base-url`, `${INVOICE_URL:http://localhost:8081}`). Client trả `ResponseDto<InvoiceDto>`; `bff` trả `.data()` và advice bọc lại bằng `processId` của `bff`. `bff` `GET /api/invoices/{id}` → `invoice` `GET /invoices/{id}`, khác route gateway `/api/invoice/**`. `bff` khai tường minh `spring-boot-starter-restclient` + `spring-boot-starter-validation`. Không chọn: OpenFeign, `RestClient` trong code nghiệp vụ, gRPC, interface + DTO copy trong `bff`, controller `implements` client interface, `@ImportHttpServices` ngay, `RestClient.create()`, `@Value`, `invoice` trả `String`, chuyển nguyên phong bì `invoice`, map lỗi/timeout/log/propagate `processId` (commit 24/15/16/17). Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-09 — **Pitfall `-parameters` trong libs (commit 14)** (tags: `einvoice-spring`, `pitfall`): `spring-library` không áp plugin Boot nên không có `-parameters`; interface `@HttpExchange` trong `libs/` phải ghi `@PathVariable("id")` tường minh, không thì proxy không biết tên tham số (lỗi lúc chạy). Controller trong `services/` không bị. Chưa lưu: MCP memorygraph không kết nối.
@@ -82,7 +83,7 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 12 | `chore/setup: setup common response dto` (message thật: common JSON envelope `ResponseDto` + advice tự bọc body) | ✅ | [C12](lessons/commit-12-response-dto.md) · [04](spring/04-web-layer.md#implementation-commit-12) | b43afdf |
 | 13 | `chore/setup: setup exception handler and logging interceptor` (diff khớp; gợi ý message: `feat/web: add global exception handler with ProblemDetail and handler logging interceptor`) | ✅ | [C13](lessons/commit-13-exception-handler.md) · [04](spring/04-web-layer.md#implementation-commit-13) | (chờ commit) |
 | 14 | `feat/http-client: call invoice service from bff with HttpExchange` (diff khớp) | ✅ | [C14](lessons/commit-14-http-exchange-client.md) · [05](spring/05-http-interface-client.md#implementation-commit-14) | (chờ commit) |
-| 15 | `feat/config: shared HTTP service client config` | ⬜ |  | |
+| 15 | `feat/config: shared HTTP service client config` (diff khớp) | ✅ | [C15](lessons/commit-15-shared-http-client-config.md) · [05](spring/05-http-interface-client.md#implementation-commit-15) | (chờ commit) |
 | 16 | `chore/setup: log internal HTTP calls` | ⬜ |  | |
 | 17 | `feat/http-client: standardize internal request and response` | ⬜ |  | |
 | 18 | `feat/resolver: resolve request data with argument resolver` | ⬜ |  | |
@@ -378,7 +379,30 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - Commit 20: thay controller demo bằng CRUD thật; commit 24: map lỗi downstream.
 - Mọi interface `@HttpExchange` trong `libs/` phải ghi tên `@PathVariable("...")`/`@RequestParam("...")` tường minh.
 
+### 2026-12-09 — Commit 15 (cấu hình HTTP client dùng chung)
+
+**Đã làm:** lib mới `libs/common-http` (`api(spring-boot-starter-restclient)` + `einvoice-http.yaml`: `spring.http.clients.connect-timeout: 2s`, `read-timeout: 5s`); `bff`: `InvoiceClientConfig` còn `@ImportHttpServices(group = "invoice", types = InvoiceClient.class)`, base URL ở `spring.http.serviceclient.invoice.base-url`, xóa `InvoiceClientProperties` + `@ConfigurationPropertiesScan`, bỏ `starter-validation` và `starter-restclient` khỏi `build.gradle.kts` (restclient đến qua `common-http`), `spring.config.import` thành danh sách. `./gradlew spotlessApply build` xanh (9s, báo cáo coder), reviewer PASS không finding. Chưa chạy `bootRun`: các lệnh `curl` trong [lesson 15](lessons/commit-15-shared-http-client-config.md#quan-sát-how-to-see-it-running) bạn tự chạy.
+
+**Quyết định quan trọng:**
+- `@ImportHttpServices` đặt ở `bff`, không trong `libs/invoice-api` (`invoice` sẽ tự gọi mình); `types` tường minh.
+- Base URL qua property theo group, dùng lại `INVOICE_URL`; đổi lại mất fail-fast `@NotNull`.
+- Timeout toàn cục (`spring.http.clients.*`) vì gateway ghi đè timeout theo group (từ đọc mã nguồn, chưa chạy thử); route `/api/invoice/**` cũng chịu timeout này.
+- 2s/5s (bạn duyệt); tạo `libs/common-http` ngay (bạn duyệt); gỡ validation và `@ConfigurationPropertiesScan` (bạn duyệt).
+- NestJS `9b8e9ce` (`TcpProvider`, không timeout): group `invoice` thay `TCP_SERVICES.INVOICE_SERVICE`, Boot bind property thay factory.
+
+**Câu hỏi của bạn:** không có câu hỏi kiến thức.
+
+**Để sau:**
+- Chạy thử: connect timeout (`INVOICE_URL=http://10.255.255.1:8081`, ~2s) và read timeout (`SPRING_HTTP_CLIENTS_READ_TIMEOUT=1ms`); thử xác nhận pitfall timeout theo group bị gateway ghi đè.
+- Commit 16: interceptor log lời gọi nội bộ trong `libs/common-http`; commit 17: header `processId` + chuẩn phong bì.
+- Commit 24: map lỗi timeout/connect thành mã phù hợp (hiện 500).
+- Khi thêm service thứ hai gọi HTTP: xem lại timeout toàn cục có đủ không.
+
 ## Ôn lại nhanh trước buổi sau
+
+- `@ImportHttpServices` kích hoạt những gì (registry, auto-configuration)? Vì sao đặt ở `bff` chứ không ở `libs/invoice-api`?
+- Vì sao timeout đặt ở `spring.http.clients.*` mà không theo group `invoice`? Gateway liên quan thế nào?
+- Mất `@NotNull` fail-fast khi chuyển sang `spring.http.serviceclient.invoice.base-url`: chấp nhận vì sao?
 
 - `RestClient`, `RestClientAdapter`, `HttpServiceProxyFactory` mỗi cái làm gì? Proxy của `InvoiceClient` được sinh lúc nào?
 - Vì sao `@PathVariable("id")` phải ghi tên trong `libs/` mà ở `services/` thì không?

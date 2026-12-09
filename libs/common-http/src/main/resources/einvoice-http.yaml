@@ -1,0 +1,7 @@
+# Global, not per group: the Spring Cloud Gateway RestClientCustomizer in bff overwrites
+# the request factory of every group, so spring.http.serviceclient.<group>.*-timeout would be ignored.
+spring:
+  http:
+    clients:
+      connect-timeout: 2s
+      read-timeout: 5s

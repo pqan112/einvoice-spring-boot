@@ -2,7 +2,13 @@ spring:
   application:
     name: bff
   config:
-    import: classpath:einvoice-common.yaml
+    import:
+      - classpath:einvoice-common.yaml
+      - classpath:einvoice-http.yaml
+  http:
+    serviceclient:
+      invoice:
+        base-url: ${INVOICE_URL:http://localhost:8081}
   cloud:
     gateway:
       server:
@@ -15,11 +21,6 @@ spring:
                 - Path=/invoice/**
               filters:
                 - RewritePath=/api/invoice/(?<segment>.*), /$\{segment}
-
-einvoice:
-  clients:
-    invoice:
-      base-url: ${INVOICE_URL:http://localhost:8081}
 
 server:
   port: ${PORT:8080}
