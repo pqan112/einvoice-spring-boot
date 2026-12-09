@@ -1,6 +1,6 @@
 # Web layer (tầng web)
 
-> Commit 09 tạo doc này: tài liệu OpenAPI với springdoc, Swagger UI, test web bằng `MockMvcTester`. Commit 10 thêm gateway (Spring Cloud Gateway Server WebMVC), header forwarded, danh sách spec ở Swagger UI của `bff`. Commit 11 thêm servlet filter gắn `processId` (MDC) và log request, nạp tự động từ `libs/common-web`. Commit 12 thêm response chung `ResponseDto` + advice tự bọc body JSON. Commit 13 (xử lý lỗi) sẽ mở rộng doc này.
+> Commit 09 tạo doc này: tài liệu OpenAPI với springdoc, Swagger UI, test web bằng `MockMvcTester`. Commit 10 thêm gateway (Spring Cloud Gateway Server WebMVC), header forwarded, danh sách spec ở Swagger UI của `bff`. Commit 11 thêm servlet filter gắn `processId` (MDC) và log request, nạp tự động từ `libs/common-web`. Commit 12 thêm response chung `ResponseDto` + advice tự bọc body JSON. Commit 13 thêm xử lý lỗi toàn cục (`GlobalExceptionHandler`, `ProblemDetail` + `processId`) và `HandlerInterceptor` log controller method.
 
 ## Thuật ngữ (đọc trước)
 
@@ -45,7 +45,14 @@
 - **(commit 12) `HttpMessageConverter`:** thành phần biến object Java thành byte của response (và ngược lại). Spring MVC giữ 1 danh sách và chọn converter đầu tiên hợp kiểu dữ liệu + `Accept`. Ba loại cần biết: `StringHttpMessageConverter` (ghi `String` nguyên văn), `ByteArrayHttpMessageConverter` (ghi `byte[]`), converter Jackson (object → JSON).
 - **(commit 12) `JacksonJsonHttpMessageConverter`:** converter JSON của Spring Framework 7, dùng **Jackson 3** (package `tools.jackson`, không còn `com.fasterxml.jackson` ở lõi). Thay cho `MappingJackson2HttpMessageConverter` cũ. Nằm ở `org.springframework.http.converter.json`.
 - **(commit 12) `MethodParameter`:** đối tượng Spring mô tả 1 tham số hoặc **kiểu trả về** của 1 method (kèm annotation của nó). Advice nhận nó trong `supports(returnType, ...)` để biết controller method nào đang trả về.
-- Đã giải thích ở trên: MDC, auto-configuration + `.imports`, `FilterRegistrationBean` (commit 11).
+- **(commit 13) `ProblemDetail` / RFC 9457:** chuẩn JSON cho body lỗi HTTP, class `org.springframework.http.ProblemDetail`. Các field: `type` (mã loại lỗi, mặc định `about:blank`), `title` (tên ngắn, vd `Not Found`), `status`, `detail` (mô tả), `instance` (đường dẫn request) và property tự thêm (ở đây `processId`). Content-Type `application/problem+json`. Giống phiếu báo lỗi in sẵn mẫu: ai nhận cũng biết đọc ở đâu.
+- **(commit 13) `@ExceptionHandler`:** annotation đặt lên 1 method: "khi exception kiểu này bay ra từ controller, gọi method này để tạo response". Giống khối `catch` nhưng viết ở ngoài controller. Trong `@RestControllerAdvice` thì áp cho mọi controller. Tương đương `@Catch()` của `ExceptionFilter` trong NestJS.
+- **(commit 13) `ResponseEntityExceptionHandler`:** lớp cha có sẵn của Spring: đã biết map khoảng 20 exception của Spring MVC (không tìm thấy URL, sai method, sai Content-Type, body JSON hỏng, validation...) sang đúng status + `ProblemDetail`. Mình kế thừa để không phải tự viết lại bảng đó, chỉ thêm phần còn thiếu. Giống bộ đồ nghề có sẵn: chỉ bổ sung món còn thiếu.
+- **(commit 13) `HandlerInterceptor`:** đoạn code chạy **sau khi Spring MVC đã chọn xong controller method**: `preHandle` (trước), `postHandle` (sau controller, trước ghi body), `afterCompletion` (cuối cùng, kể cả khi lỗi). Khác servlet filter (commit 11): filter đứng ngoài, chưa biết controller nào sẽ chạy; interceptor biết. Giống nhân viên đứng trong bếp, đã thấy tờ phiếu đang giao cho đầu bếp nào.
+- **(commit 13) `HandlerMethod`:** đối tượng Spring mô tả "controller method sẽ xử lý request": bean (`getBeanType()`) + method Java (`getMethod()`). Handler không phải controller (static resource, route gateway) thì không phải `HandlerMethod`, nên interceptor kiểm `instanceof` trước khi dùng.
+- **(commit 13) `WebMvcConfigurer`:** interface "móc cắm" cấu hình Spring MVC: mình override `addInterceptors`, `addCorsMappings`... Spring thu thập mọi bean loại này rồi áp. Dùng khi muốn thêm interceptor mà không viết `@Configuration` kế thừa `WebMvcConfigurationSupport`.
+- **(commit 13) Handler type `null`:** với vài loại handler (static resource, `HandlerFunction` của gateway) Spring không có "controller class" để tra advice, nên tra với type `null`. Advice có `basePackages` thì loại `null` ra (không biết nó thuộc package nào).
+- Đã giải thích ở trên: MDC, auto-configuration + `.imports`, `FilterRegistrationBean` (commit 11); `@RestControllerAdvice`, `ResponseBodyAdvice`, `HttpMessageConverter` (commit 12).
 - Bean, auto-configuration, BOM, classpath: xem [01](01-architecture-and-communication.md), [02](02-gradle-multi-module.md#thuật-ngữ-đọc-trước). Profile, file import, context path: xem [03](03-configuration.md#thuật-ngữ-đọc-trước).
 
 ## What I learned
@@ -55,6 +62,8 @@
 (commit 11) Mỗi request vào service được gán 1 `processId` (UUID) bởi `ProcessIdLoggingFilter`, đặt vào MDC; mọi dòng log của request đó có `[processId]` nhờ `logging.pattern.level`. Filter log "start" (DEBUG) và "end ... -> status in N ms" (INFO). Filter nằm trong lib `common-web`, bật cho mọi service qua auto-configuration, service không phải làm gì.
 
 (commit 12) Controller chỉ `return` dữ liệu thật (record, list...). `ResponseDtoAdvice` (đăng ký qua auto-configuration của `common-web`) tự bọc thành `{statusCode, message, processId, data}`. `processId` là cùng uuid với dòng log của request (đọc từ MDC của commit 11). Body `String`, `byte[]`, `ProblemDetail` và `ResponseDto` có sẵn không bị bọc.
+
+(commit 13) Mọi lỗi của service servlet đi qua `GlobalExceptionHandler` và ra 1 body `ProblemDetail` có `processId` (cùng uuid với dòng log). Lỗi 4xx của Spring MVC do lớp cha `ResponseEntityExceptionHandler` map; exception không lường trước thành 500 **không lộ chi tiết** (message và stack chỉ ở log). Lỗi log đúng 1 lần ở 1 chỗ (WARN cho 4xx, ERROR + stack cho 5xx). Thêm `HandlerLoggingInterceptor` (DEBUG) cho biết controller method nào đã chạy.
 
 (commit 10) `bff` thành gateway: 1 route YAML chuyển `/api/invoice/**` sang `invoice`. Swagger UI của `bff` liệt kê thêm spec `invoice` qua route đó. Để "Try it out" đúng, gateway phải gửi `X-Forwarded-*` (cần `trusted-proxies`) và `invoice` phải đọc chúng (`forwarded.strategy=framework` + `use-prefix`). Test route không cần `invoice` thật: stub bằng `HttpServer` của JDK.
 
@@ -101,7 +110,7 @@ NestJS **không** gom docs (kể cả ở HEAD): `f57f2d4` chỉ sửa lỗi đi
 | id lấy từ `req.id` của pino-http nếu có, không thì `getProcessId()` | luôn sinh id mới; bỏ qua header `X-Process-Id` client gửi (`bff` là cửa công khai) |
 | id đi vào log nhờ pino-http (`createLoggerModule`) | id đi vào log nhờ `logging.pattern.level: "%5p [%X{processId:-}]"` trong `einvoice-common.yaml` |
 
-Điểm khác về cơ chế: NestJS middleware gắn vào route (`forRoutes('*')`) bên trong app Nest; servlet filter đứng **ngoài** Spring MVC, chạy cả với request không có controller (404) và request sau này bị Spring Security chặn.
+Điểm khác về cơ chế (commit 11): NestJS middleware gắn vào route (`forRoutes('*')`) bên trong app Nest; servlet filter đứng **ngoài** Spring MVC, chạy cả với request không có controller (404) và request sau này bị Spring Security chặn.
 
 (commit 12) NestJS commit `8ea24ab` "setup common response dto" (DTO) + `78e85b1` (tự bọc bằng interceptor, được kéo lên sớm).
 
@@ -114,6 +123,21 @@ NestJS **không** gom docs (kể cả ở HEAD): `f57f2d4` chỉ sửa lỗi đi
 | interceptor bọc cả lỗi (cùng file) | bỏ qua `ProblemDetail`; lỗi là commit 13 |
 
 Khác về cơ chế: interceptor NestJS bọc luồng `Observable` của handler; advice Spring chạy **sau** khi converter đã được chọn, nên phải kiểm converter (xem Common mistakes).
+
+(commit 13) NestJS commit `78e85b1` "setup interceptor and filter" (phần filter bắt lỗi; đường dẫn lấy từ plan, đã đối chiếu với repo `D:\workspace\einvoice`).
+
+| NestJS (`D:\workspace\einvoice`, commit `78e85b1`) | Repo này (commit 13) |
+| --- | --- |
+| `libs/filters/src/lib/all-exceptions.filter.ts`: `@Catch()` bắt mọi exception | `libs/common-web/src/main/java/com/einvoice/common/web/GlobalExceptionHandler.java`: `@RestControllerAdvice` + `@ExceptionHandler(Exception.class)` làm lưới đỡ cuối |
+| tự viết `parse()` để đổi `HttpException` thành status + message | không viết: lớp cha `ResponseEntityExceptionHandler` đã map ~20 exception của Spring MVC |
+| nhánh không phải `HttpException`: 500 và giấu message | cùng ý: 500, `ProblemDetail` không có `detail`; message, tên class, stack chỉ vào log |
+| body lỗi dạng `ResponseDto`: `{statusCode, message, data, duration, processID}` | body `ProblemDetail` (RFC 9457) + `processId` cấp trên cùng; lỗi và thành công khác dạng, phân biệt bằng status code + `Content-Type` |
+| log `error` (5xx) / `warn` (4xx) | cùng: `log.error` + stack cho 5xx, `log.warn` 1 dòng cho 4xx |
+| `libs/interceptors/src/lib/exception.interceptor.ts`: interceptor bọc body thành công + `duration` | không thuộc commit này: bọc thành công là `ResponseDtoAdvice` (commit 12), thời gian là log của filter (commit 11) |
+| không có interceptor log tên handler | `HandlerLoggingInterceptor.java` (`HandlerInterceptor`): DEBUG `HANDLER >> Bean#method in N ms` |
+| `apps/bff/src/app/app.module.ts`: provider `APP_FILTER`, `APP_INTERCEPTOR` (mỗi app tự đăng ký) | `CommonWebAutoConfiguration`: `@Bean GlobalExceptionHandler` + `@Bean WebMvcConfigurer` (mọi service servlet tự nhận) |
+
+Khác về cơ chế: filter NestJS `@Catch()` bắt **mọi** exception kể cả HTTP exception tự ném; Spring chọn handler theo kiểu exception **gần nhất**, nên exception cụ thể của Spring MVC (404, 405...) đi vào handler của lớp cha, chỉ phần còn lại vào handler `Exception`.
 
 ## Core concept
 
@@ -147,6 +171,17 @@ Khác về cơ chế: interceptor NestJS bọc luồng `Observable` của handle
 - Vì sao lib không dùng `@Component`: service chạy `@SpringBootApplication` trong `com.einvoice.invoice`, chỉ quét package đó. Class ở `com.einvoice.common.web` không được thấy. Lib phải tự khai báo qua `AutoConfiguration.imports`.
 - Thứ tự `HIGHEST_PRECEDENCE + 10`: sau các filter hệ thống chạy trước tiên (CharacterEncoding, Forwarded: `HIGHEST_PRECEDENCE`), trước `RequestContextFilter` (-105) và Spring Security (-100). Nhờ vậy khi commit 31 thêm Security, request bị 401/403 vẫn có `processId` và được log.
 - Pattern `%5p [%X{processId:-}]`: `%5p` là level canh 5 ký tự, `%X{processId:-}` đọc MDC, `:-` = rỗng nếu không có (log lúc khởi động, ngoài request). Dùng `logging.pattern.level`, không phải `logging.pattern.correlation` (cái đó dành cho tracing/Micrometer).
+
+(commit 13)
+
+- Khi controller (hoặc chính Spring MVC) ném exception, `DispatcherServlet` hỏi `ExceptionHandlerExceptionResolver`; resolver tìm method `@ExceptionHandler` trong các `@RestControllerAdvice` áp được cho handler hiện tại, chọn method có kiểu exception **gần nhất**. `NoResourceFoundException` thắng `Exception`.
+- Mọi đường lỗi trong `GlobalExceptionHandler` đều đi qua `handleExceptionInternal(ex, body, headers, status, request)`. Vì vậy **log nằm ở 1 chỗ** (override method này) và handler `Exception` của mình cũng gọi nó, không tự log.
+- `createResponseEntity(...)` là bước cuối dựng `ResponseEntity`; override để `problem.setProperty("processId", MDC.get(...))`. Lỗi xảy ra trong request nên MDC của filter (commit 11) còn nguyên lúc này.
+- `ProblemDetail.setProperty` ra JSON cấp trên cùng nhờ mixin Jackson của Boot; `detail` null bị bỏ khỏi JSON. Vì thế 500 chỉ có `type/title/status/instance/processId`.
+- Advice **không** có `basePackages` (xem Thuật ngữ "handler type `null`"). `ResponseDtoAdvice` có `basePackages` vẫn ổn vì nó chỉ cần bọc response của controller thật.
+- `ResponseDtoAdvice` cũng chạy với giá trị trả về của `@ExceptionHandler` nhưng bỏ qua `ProblemDetail` (commit 12), nên lỗi không bị bọc `data: {...}`.
+- Interceptor: `preHandle` ghi `System.nanoTime()` vào request attribute, `afterCompletion` tính ms. Chỉ log khi `handler instanceof HandlerMethod`. Spring áp interceptor cả cho route gateway (`RouterFunctionMapping`), nhưng chúng không phải `HandlerMethod` nên im lặng.
+- Gateway `bff`: lỗi của `invoice` được proxy nguyên byte (advice không chạy, như commit 12). Lỗi do chính `bff` sinh ra (URL lạ `/api/xyz`, gọi `invoice` thất bại) đi qua `GlobalExceptionHandler` của `bff`. Hiện `invoice` tắt có thể ra 500 (dự đoán, chưa quan sát); đúng nghĩa là 502/503, làm ở commit 24.
 
 ### Q: Spring có UUID v7 không? (câu hỏi của bạn trong buổi học)
 
@@ -218,6 +253,26 @@ controller method ─► giá trị trả về (record / ResponseEntity / String
    │ String / byte[] ─► supports()=false ─► ghi nguyên văn
    └───────────────────────────────────┘
 bff gateway route ─► copy byte từ invoice ─► không qua converter ─► không bọc
+```
+
+(commit 13)
+
+```text
+request ─► ProcessIdLoggingFilter (MDC processId, log end)
+        ─► DispatcherServlet ─► chọn handler
+              │
+              ├─ HandlerLoggingInterceptor.preHandle (nanoTime)
+              ├─ controller method ─► OK ─► ResponseDtoAdvice ─► ResponseDto JSON
+              │                    └ ném exception
+              │                        ▼
+              │              GlobalExceptionHandler (advice toàn cục)
+              │                 ├ exception Spring MVC ─► handler của lớp cha (404/405/400...)
+              │                 └ exception khác ─► handleUnexpected ─► 500 không detail
+              │                        ▼
+              │              handleExceptionInternal: log (WARN 4xx / ERROR 5xx + stack)
+              │              createResponseEntity: thêm processId ─► ProblemDetail JSON
+              └─ HandlerLoggingInterceptor.afterCompletion: DEBUG HANDLER >> Bean#method in N ms
+bff gateway route ─► copy byte từ invoice (không qua advice); lỗi do bff tự sinh ─► GlobalExceptionHandler của bff
 ```
 
 ## Implementation (commit 09)
@@ -312,7 +367,116 @@ Quyết định (chi tiết trong [lesson 12](../lessons/commit-12-response-dto.
 - **`basePackages = "com.einvoice"`** loại `/error` của Boot và controller springdoc.
 - **`Object` trong `ResponseBodyAdvice<Object>`** là kiểu thật (mọi controller return), có comment.
 
+## Implementation (commit 13)
+
+Mới (trong `libs/common-web`, package `com.einvoice.common.web`):
+
+- `src/main/java/com/einvoice/common/web/GlobalExceptionHandler.java`
+- `src/main/java/com/einvoice/common/web/HandlerLoggingInterceptor.java`
+
+Sửa:
+
+- `CommonWebAutoConfiguration.java`: thêm `@Bean GlobalExceptionHandler globalExceptionHandler()` và `@Bean WebMvcConfigurer handlerLoggingConfigurer()`.
+- `ResponseDtoAdvice.java`: chỉ Javadoc.
+
+Không đổi `build.gradle.kts` (spring-web, spring-webmvc, slf4j, servlet API đã có), không đổi YAML, không có test (hoãn tới commit 53). Service không sửa code.
+
+Quyết định (chi tiết ở [lesson 13](../lessons/commit-13-exception-handler.md#quyết-định)):
+
+- **`ProblemDetail` + `processId` cấp trên cùng**, không bọc `ResponseDto`.
+- **Kế thừa `ResponseEntityExceptionHandler`** + 1 handler `Exception` -> 500 không `detail`.
+- **Advice toàn cục không `basePackages`** (handler type `null`).
+- **Log ở `handleExceptionInternal`**: 5xx ERROR + stack, 4xx WARN 1 dòng, không in URI.
+- **Interceptor DEBUG, chỉ `HandlerMethod`**; đăng ký qua `WebMvcConfigurer` trong auto-configuration.
+- **Không bật `spring.mvc.problemdetails.enabled`**: handler của Boot lùi khi đã có `ResponseEntityExceptionHandler`.
+
 ## Important code
+
+(commit 13) Handler lỗi toàn cục:
+
+```java
+@RestControllerAdvice
+public class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(Exception.class)
+    @Nullable ResponseEntity<Object> handleUnexpected(Exception ex, WebRequest request) {
+        return handleExceptionInternal(ex, ProblemDetail.forStatus(HttpStatus.INTERNAL_SERVER_ERROR),
+                new HttpHeaders(), HttpStatus.INTERNAL_SERVER_ERROR, request);   // không detail
+    }
+
+    @Override
+    protected @Nullable ResponseEntity<Object> handleExceptionInternal(
+            Exception ex, @Nullable Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
+        if (statusCode.is5xxServerError()) {
+            log.error("Request failed with {}", statusCode.value(), ex);          // kèm stack
+        } else {
+            log.warn("Request rejected with {}: {} {}", statusCode.value(),
+                    ex.getClass().getSimpleName(), ex.getMessage());              // 1 dòng
+        }
+        return super.handleExceptionInternal(ex, body, headers, statusCode, request);
+    }
+
+    @Override
+    protected ResponseEntity<Object> createResponseEntity(
+            @Nullable Object body, HttpHeaders headers, HttpStatusCode statusCode, WebRequest request) {
+        if (body instanceof ProblemDetail problem) {
+            problem.setProperty("processId", MDC.get(ProcessIdLoggingFilter.MDC_KEY));
+        }
+        return super.createResponseEntity(body, headers, statusCode, request);
+    }
+}
+```
+
+Interceptor:
+
+```java
+public class HandlerLoggingInterceptor implements HandlerInterceptor {
+
+    private static final String START_ATTRIBUTE = HandlerLoggingInterceptor.class.getName() + ".start";
+
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
+        request.setAttribute(START_ATTRIBUTE, System.nanoTime());
+        return true;
+    }
+
+    @Override
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
+            Object handler, @Nullable Exception ex) {
+        if (handler instanceof HandlerMethod method && request.getAttribute(START_ATTRIBUTE) instanceof Long start) {
+            log.debug("HANDLER >> {}#{} in {} ms", method.getBeanType().getSimpleName(),
+                    method.getMethod().getName(), TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
+        }
+    }
+}
+```
+
+Đăng ký trong `CommonWebAutoConfiguration`:
+
+```java
+@Bean
+GlobalExceptionHandler globalExceptionHandler() {
+    return new GlobalExceptionHandler();
+}
+
+@Bean
+WebMvcConfigurer handlerLoggingConfigurer() {
+    return new WebMvcConfigurer() {
+        @Override
+        public void addInterceptors(InterceptorRegistry registry) {
+            registry.addInterceptor(new HandlerLoggingInterceptor());
+        }
+    };
+}
+```
+
+Body lỗi mong đợi cho `GET /xyz` (từ đọc mã nguồn, **chưa chạy**):
+
+```json
+{"type":"about:blank","title":"Not Found","status":404,"detail":"No static resource xyz.","instance":"/xyz","processId":"<uuid>"}
+```
 
 (commit 12) Phong bì và advice:
 
@@ -621,6 +785,19 @@ DEBUG [3f1c...-uuid] ... HTTP >> start GET /v3/api-docs
 
 ## Common mistakes
 
+(commit 13)
+
+- **Đặt `basePackages` cho advice lỗi:** 404 (URL lạ) và route gateway có handler type `null`, advice bị bỏ qua, lỗi rơi về JSON `/error` của Boot, không có `processId`. Im lặng, không báo lỗi.
+- **Trả `e.getMessage()` hoặc tên class trong body 500:** lộ nội bộ (đường dẫn, SQL, địa chỉ). Chi tiết chỉ vào log.
+- **Dùng field `logger` của lớp cha:** `ResponseEntityExceptionHandler.logger` là commons-logging, protected. Dùng SLF4J `log` riêng của class.
+- **Log lỗi ở nhiều chỗ:** mỗi handler tự log thì 1 lỗi ra nhiều dòng. Override `handleExceptionInternal` để log 1 chỗ.
+- **`@Component` cho advice/`HandlerInterceptor` trong lib:** không được quét (như commit 11, 12). Dùng `@Bean` trong auto-configuration; interceptor thì đăng ký qua `WebMvcConfigurer`.
+- **Tự bật `spring.mvc.problemdetails.enabled=true` thêm:** không cần; handler của Boot lùi khi đã có `ResponseEntityExceptionHandler`.
+- **Dùng interceptor để log lỗi:** `afterCompletion` nhận `ex = null` khi advice đã xử lý, nên không thấy lỗi.
+- **Interceptor không thấy request bị Security chặn / URL lạ:** nó chỉ chạy khi có handler; dòng `HTTP >> end` của filter (commit 11) mới thấy mọi request.
+- **Log 4xx ở WARN có thể ồn:** bot dò URL, trình duyệt gọi `/favicon.ico` sinh nhiều dòng WARN. Để sau.
+- **`ex.getMessage()` trong dòng WARN 4xx** có thể lặp lại 1 phần nội dung request (lỗi parse JSON). Xem lại nếu nội dung nhạy cảm.
+
 (commit 09)
 
 - **Dùng springdoc 3.2.0 hoặc 2.x với Boot 4.2:** 2.x cho Boot 3.5; 3.2.0 build trên Boot 4.1. Dùng 3.2.1.
@@ -666,6 +843,15 @@ DEBUG [3f1c...-uuid] ... HTTP >> start GET /v3/api-docs
 
 ## Interview questions
 
+(commit 13)
+
+- `@ExceptionHandler` chọn method theo quy tắc nào khi có nhiều handler (exception gần nhất)?
+- Vì sao kế thừa `ResponseEntityExceptionHandler` thay vì tự viết handler cho từng exception?
+- Vì sao advice lỗi không được đặt `basePackages`? Handler type `null` là gì?
+- `HandlerInterceptor` khác servlet filter ở điểm nào? Khi nào interceptor không chạy?
+- Vì sao body 500 không có `detail`? Chi tiết đi đâu?
+- `ProblemDetail` khác `ResponseDto` thế nào? Vì sao không bọc lỗi trong `ResponseDto`?
+
 (commit 12)
 
 - `ResponseBodyAdvice` chạy ở đâu trong vòng đời request? Khác interceptor NestJS ở điểm nào?
@@ -701,6 +887,15 @@ DEBUG [3f1c...-uuid] ... HTTP >> start GET /v3/api-docs
 
 ## Things I should remember
 
+(commit 13)
+
+- Lỗi = `ProblemDetail` (`application/problem+json`) + `processId` cấp trên cùng; lỗi và thành công khác dạng.
+- `GlobalExceptionHandler` toàn cục (không `basePackages`), kế thừa `ResponseEntityExceptionHandler`; 500 không lộ chi tiết.
+- Log lỗi ở `handleExceptionInternal`: 5xx ERROR + stack, 4xx WARN 1 dòng.
+- `HandlerLoggingInterceptor`: DEBUG `HANDLER >> Bean#method in N ms`, chỉ `HandlerMethod`.
+- Cả 2 bean đăng ký trong `CommonWebAutoConfiguration`.
+- Chưa quan sát bằng `bootRun`; `invoice` tắt hiện ra 500 là dự đoán (đúng nghĩa 502/503 ở commit 24).
+
 (commit 12)
 
 - Phong bì `ResponseDto{statusCode, message, processId, data}` do `ResponseDtoAdvice` bọc; controller chỉ trả `data`.
@@ -735,6 +930,14 @@ DEBUG [3f1c...-uuid] ... HTTP >> start GET /v3/api-docs
 - Mỗi service id riêng tới commit 17; không có header `X-Process-Id`; không log body/query.
 
 ## Exercises
+
+(commit 13)
+
+1. Chạy `invoice`, `curl -i http://localhost:8081/xyz`: đọc body, so `processId` với `[uuid]` trên dòng WARN trong log.
+2. `curl -i -X DELETE http://localhost:8081/v3/api-docs`: status là gì, exception nào (xem dòng WARN)?
+3. Thêm `basePackages = "com.einvoice"` vào `@RestControllerAdvice` của `GlobalExceptionHandler`, chạy lại bài 1: body khác thế nào? Trả lại như cũ.
+4. Mở Swagger UI ở `bff` (profile `dev`), bấm 1 endpoint: tìm dòng `HANDLER >> ...` trong log.
+5. Tắt `invoice`, gọi `curl -i http://localhost:8080/api/invoice/v3/api-docs`: status và body có đúng dự đoán 500 không? Ghi lại điều thấy.
 
 (commit 12)
 

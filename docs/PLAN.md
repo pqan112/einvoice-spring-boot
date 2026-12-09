@@ -4,12 +4,15 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** không (commit 12 xong, chờ bạn commit).
-- **Commit tiếp theo:** 13 — exception handler and logging interceptor.
+- **Commit đang làm:** không có (commit 13 xong, chờ bạn commit).
+- **Commit tiếp theo:** 14 — call invoice service from bff with HttpExchange.
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
+
+- 2026-12-09 — **GlobalExceptionHandler + HandlerLoggingInterceptor ở commit 13** (tags: `einvoice-spring`, `decision`): trong `libs/common-web`, đăng ký bằng `@Bean` trong `CommonWebAutoConfiguration` (`GlobalExceptionHandler` và `WebMvcConfigurer` thêm interceptor). `GlobalExceptionHandler` = `@RestControllerAdvice` toàn cục KHÔNG `basePackages`, `extends ResponseEntityExceptionHandler`; body lỗi = `ProblemDetail` + property `processId` cấp trên cùng (không bọc `ResponseDto`); `@ExceptionHandler(Exception.class)` → 500 không `detail` (message, tên class, stack chỉ ở log); log ở 1 chỗ qua override `handleExceptionInternal` (5xx ERROR + stack, 4xx WARN 1 dòng, không URI); `processId` thêm ở `createResponseEntity`. `HandlerLoggingInterceptor`: DEBUG `HANDLER >> Bean#method in N ms`, chỉ `HandlerMethod`. Không đặt `spring.mvc.problemdetails.enabled` (handler của Boot lùi khi đã có `ResponseEntityExceptionHandler`); không route ném lỗi tạm; giữ `instance`. Không chọn: lỗi dạng `ResponseDto`, advice tự viết handler từng exception, log trong từng handler, interceptor INFO, `basePackages`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **Pitfall exception handler (commit 13)** (tags: `einvoice-spring`, `pitfall`): `@RestControllerAdvice(basePackages=...)` không áp cho handler có type `null` (404 static resource, `HandlerFunction` của gateway) → lỗi rơi về `/error` của Boot; property `ProblemDetail` ra JSON cấp trên cùng nhờ `ProblemDetailJacksonMixin` của Boot; `ResponseEntityExceptionHandler` có field `logger` commons-logging (protected) nên dùng SLF4J logger riêng. Chưa lưu: MCP memorygraph không kết nối.
 
 - 2026-12-09 — **Chia nhỏ CLAUDE.md, reviewer không chạy build** (tags: `einvoice-spring`, `decision`): `CLAUDE.md` 131 → ~55 dòng, chỉ còn tổng quan, stack, lệnh, luật commit, "Always" và bảng trỏ tới rules. Chuyển ra `.claude/rules/tools.md` (terminal, bảng timeout/fallback, graphify) và `commit-workflow.md` (orchestration). `architecture.md` có `paths:` (`services/**`, `libs/**`, `proto/**`, `docker/**`). Bỏ bảng agents/skills khỏi `CLAUDE.md` (Claude Code tự liệt kê). Rút gọn `code-simplifier`, `docs.md`, `memory-graph.md`. `reviewer` giữ `model: haiku`, REPLACES "reviewer chạy `./gradlew build`": chỉ đọc diff + kết quả build trong báo cáo coder (coder luôn chạy build cuối), không chạy `bootRun`. Lý do: build 45–67s bị lặp. Chưa lưu: MCP memorygraph không kết nối.
 
@@ -72,8 +75,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 09 | `chore/setup: setup OpenAPI with springdoc` | ✅ | [C09](lessons/commit-09-openapi-springdoc.md) · [04](spring/04-web-layer.md#implementation-commit-09) | e18f2ae |
 | 10 | `chore/setup: route invoice API docs through bff gateway` | ✅ | [C10](lessons/commit-10-gateway-invoice-docs.md) · [04](spring/04-web-layer.md#implementation-commit-10) | 5b72dc0 |
 | 11 | `chore/setup: setup servlet filter` | ✅ | [C11](lessons/commit-11-servlet-filter.md) · [04](spring/04-web-layer.md#implementation-commit-11) | b9d0a56 |
-| 12 | `chore/setup: setup common response dto` (message thật: common JSON envelope `ResponseDto` + advice tự bọc body) | ✅ | [C12](lessons/commit-12-response-dto.md) · [04](spring/04-web-layer.md#implementation-commit-12) | (chờ commit) |
-| 13 | `chore/setup: setup exception handler and logging interceptor` | ⬜ |  | |
+| 12 | `chore/setup: setup common response dto` (message thật: common JSON envelope `ResponseDto` + advice tự bọc body) | ✅ | [C12](lessons/commit-12-response-dto.md) · [04](spring/04-web-layer.md#implementation-commit-12) | b43afdf |
+| 13 | `chore/setup: setup exception handler and logging interceptor` (diff khớp; gợi ý message: `feat/web: add global exception handler with ProblemDetail and handler logging interceptor`) | ✅ | [C13](lessons/commit-13-exception-handler.md) · [04](spring/04-web-layer.md#implementation-commit-13) | (chờ commit) |
 | 14 | `feat/http-client: call invoice service from bff with HttpExchange` | ⬜ |  | |
 | 15 | `feat/config: shared HTTP service client config` | ⬜ |  | |
 | 16 | `chore/setup: log internal HTTP calls` | ⬜ |  | |
@@ -329,7 +332,34 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - Phong bì cho lời gọi nội bộ giữa service: commit 17.
 - Commit 13: `@ExceptionHandler` trả `ProblemDetail` (advice đã chừa sẵn).
 
+### 2026-12-09 — Commit 13 (exception handler toàn cục + interceptor log controller method)
+
+**Đã làm:** `libs/common-web`: `GlobalExceptionHandler` (`@RestControllerAdvice` toàn cục, `extends ResponseEntityExceptionHandler`; lỗi = `ProblemDetail` + `processId`; exception lạ → 500 không `detail`; log ở `handleExceptionInternal`: 5xx ERROR + stack, 4xx WARN 1 dòng), `HandlerLoggingInterceptor` (DEBUG `HANDLER >> Bean#method in N ms`, chỉ `HandlerMethod`); 2 `@Bean` mới trong `CommonWebAutoConfiguration`; `ResponseDtoAdvice` chỉ sửa Javadoc. Không dependency mới, không YAML, không test. `./gradlew build` xanh (báo cáo coder), reviewer PASS vòng đầu. Chưa chạy `bootRun`: các lệnh `curl` trong [lesson 13](lessons/commit-13-exception-handler.md#quan-sát-how-to-see-it-running) là bạn tự chạy; đường 500 (invoice tắt) là dự đoán từ đọc mã nguồn.
+
+**Quyết định quan trọng:**
+- Body lỗi = `ProblemDetail` + `processId` cấp trên cùng, không `ResponseDto` như NestJS `all-exceptions.filter.ts`.
+- Kế thừa `ResponseEntityExceptionHandler` (~20 exception Spring MVC có sẵn) + 1 handler `Exception` → 500 không lộ chi tiết.
+- Advice toàn cục không `basePackages`: 404 URL lạ và route gateway có handler type `null`.
+- Log ở 1 chỗ (`handleExceptionInternal`); không URI vì dòng `HTTP >> end` của filter đã có.
+- Interceptor DEBUG, chỉ `HandlerMethod`, bổ sung tên controller method mà filter không biết.
+- Không bật `spring.mvc.problemdetails.enabled`, không route ném lỗi tạm, giữ `instance`; bạn duyệt toàn bộ mặc định của planner.
+
+**Câu hỏi của bạn:** không có câu hỏi kiến thức.
+
+**Để sau:**
+- `invoice` tắt → `bff` có thể ra 500 thay vì 502/503: map lỗi service phía sau ở commit 24.
+- Exception nghiệp vụ (not found, conflict...) ở commit 20.
+- Truyền `processId` từ `bff` sang `invoice` ở commit 17 (hiện 2 id khác nhau).
+- 4xx log WARN có thể ồn do bot dò URL, `/favicon.ico`; dòng WARN log `ex.getMessage()` (lỗi parse JSON có thể lặp nội dung request, reviewer ghi nhận).
+- 500 khi gateway proxy thất bại chưa xác minh (jar gateway không có source): xem khi chạy thật.
+- Test cho handler và interceptor hoãn tới commit 53–54.
+
 ## Ôn lại nhanh trước buổi sau
+
+- `@ExceptionHandler` chọn method theo exception gần nhất nghĩa là gì? Vì sao kế thừa `ResponseEntityExceptionHandler` thay vì tự viết từng handler?
+- Vì sao advice lỗi không có `basePackages`, trong khi `ResponseDtoAdvice` có? (handler type `null`)
+- Vì sao body 500 không có `detail`? Message và stack đi đâu? Vì sao log lỗi chỉ ở `handleExceptionInternal`?
+- `HandlerInterceptor` biết gì mà servlet filter không biết? Khi nào interceptor không chạy hoặc không log?
 
 - `ResponseBodyAdvice` chạy lúc nào so với `HttpMessageConverter`? Vì sao `supports()` phải kiểm converter Jackson?
 - Vì sao `String` và `byte[]` (springdoc) không được bọc? Bọc thì lỗi gì?

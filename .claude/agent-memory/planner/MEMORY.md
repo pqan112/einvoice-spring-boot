@@ -44,3 +44,6 @@ Durable lessons for planning this repo. Short lines. Not per-commit plans.
 - tools.Agent(spring-researcher) launches ASYNC: result comes as a hand-back message after Poll; don't expect it in the REPL return.
 - Verified 2026-12-09 (7.1.0 source): ResponseBodyAdvice signature unchanged; Jackson 3 converter org.springframework.http.converter.json.JacksonJsonHttpMessageConverter (base org.springframework.http.converter.AbstractJacksonHttpMessageConverter); advice also runs on @ExceptionHandler returns; NOT on gateway/WebMvc.fn responses; springdoc api-docs returns byte[]; @RestControllerAdvice via @Bean in auto-config is detected.
 - memories.json: python -c multi-line breaks in Git Bash here; read it with file().json() in JS.
+- Verified 2026-12-09 (7.1.0 source): @ControllerAdvice with basePackages does NOT apply to ResourceHttpRequestHandler (404 NoResourceFound) or HandlerFunction (gateway): handlerType null fails HandlerTypePredicate. Exception advice must be global.
+- Verified 2026-12-09: Boot 4.2 JsonMapper gets ProblemDetailJacksonMixin (properties top-level). ResponseEntityExceptionHandler hooks: handleExceptionInternal, createResponseEntity; Boot ProblemDetailsExceptionHandler backs off if any REEH bean. Registry interceptors also reach RouterFunctionMapping.
+- Gateway webmvc jar has no sources in gradle cache; javap from scratchpad works.

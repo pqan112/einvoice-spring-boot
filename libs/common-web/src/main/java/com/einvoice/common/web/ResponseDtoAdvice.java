@@ -17,7 +17,7 @@ import org.springframework.web.servlet.mvc.method.annotation.ResponseBodyAdvice;
 /**
  * Wraps every JSON controller body in a {@link ResponseDto}.
  * Skipped: bodies written by non-JSON converters (String, byte[] such as springdoc), bodies that are
- * already a ResponseDto, and ProblemDetail (error format is handled separately).
+ * already a ResponseDto, and ProblemDetail (errors are built by {@link GlobalExceptionHandler}).
  */
 // Object is the real type here: the advice sees any controller return type.
 @RestControllerAdvice(basePackages = "com.einvoice")
