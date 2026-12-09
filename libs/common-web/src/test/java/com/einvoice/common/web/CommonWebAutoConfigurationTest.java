@@ -17,6 +17,7 @@ class CommonWebAutoConfigurationTest {
     void registersFilterInServletApp() {
         new WebApplicationContextRunner().withConfiguration(configurations).run(context -> {
             assertThat(context).hasSingleBean(FilterRegistrationBean.class);
+            assertThat(context).hasSingleBean(ResponseDtoAdvice.class);
             assertThat(context.getBean(FilterRegistrationBean.class).getOrder())
                     .isEqualTo(Ordered.HIGHEST_PRECEDENCE + 10);
         });
@@ -24,8 +25,9 @@ class CommonWebAutoConfigurationTest {
 
     @Test
     void skipsFilterInNonWebApp() {
-        new ApplicationContextRunner()
-                .withConfiguration(configurations)
-                .run(context -> assertThat(context).doesNotHaveBean(FilterRegistrationBean.class));
+        new ApplicationContextRunner().withConfiguration(configurations).run(context -> {
+            assertThat(context).doesNotHaveBean(FilterRegistrationBean.class);
+            assertThat(context).doesNotHaveBean(ResponseDtoAdvice.class);
+        });
     }
 }

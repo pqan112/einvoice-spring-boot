@@ -4,12 +4,15 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** không (commit 11 xong, chờ bạn commit).
-- **Commit tiếp theo:** 12 — common response dto.
+- **Commit đang làm:** không (commit 12 xong, chờ bạn commit).
+- **Commit tiếp theo:** 13 — exception handler and logging interceptor.
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
+
+- 2026-12-09 — **ResponseDto + ResponseDtoAdvice ở commit 12** (tags: `einvoice-spring`, `decision`): `record ResponseDto<T>(int statusCode, String message, String processId, T data)` trong `libs/common-web`; `ResponseDtoAdvice` (`ResponseBodyAdvice<Object>`, `@RestControllerAdvice(basePackages = "com.einvoice")`) đăng ký bằng `@Bean` trong `CommonWebAutoConfiguration`. `supports()` chỉ `true` khi converter là `JacksonJsonHttpMessageConverter`; `beforeBodyWrite` bỏ qua `ResponseDto` và `ProblemDetail`. `message` = tên `HttpStatus` (`OK`, `CREATED`), status đọc từ `ServletServerHttpResponse`; `processId` từ MDC (`null` nếu không có filter). Gateway proxy của `bff` không bọc (copy byte, không qua converter). Không có `duration`, không có enum `HttpMessage` (chờ controller thật, commit 20/22). Swagger hiện `T` thô tới khi có commit sau. Không chọn: module `libs/common-dto`, class có setter, đọc `@ResponseStatus` từ `returnType`, request attribute cho `processId`, bọc body `String`, advice toàn cục + kiểm `ErrorController`, springdoc `OperationCustomizer` ngay. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **Pitfall ResponseBodyAdvice (commit 12)** (tags: `einvoice-spring`, `pitfall`): body `String` đi qua `StringHttpMessageConverter`, `byte[]` (springdoc `/v3/api-docs`) qua `ByteArrayHttpMessageConverter`; bọc `ResponseDto` cho chúng gây `ClassCastException` → `supports()` chỉ nhận converter Jackson. Advice cũng chạy với giá trị trả về của `@ExceptionHandler` nên phải bỏ qua `ProblemDetail`. Spring 7 + Jackson 3: tên converter là `JacksonJsonHttpMessageConverter` (`org.springframework.http.converter.json`), `@Nullable` từ `org.jspecify.annotations`. Chưa lưu: MCP memorygraph không kết nối.
 
 - 2026-12-09 — **Servlet filter ở commit 11** (tags: `einvoice-spring`, `decision`): `ProcessIdLoggingFilter` (`OncePerRequestFilter`) trong `libs/common-web`, bật bằng `CommonWebAutoConfiguration` (`@AutoConfiguration` + `@ConditionalOnWebApplication(SERVLET)`, đăng ký trong `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`) qua `FilterRegistrationBean` order `HIGHEST_PRECEDENCE + 10` (trước Security để 401 ở commit 31 vẫn có id). `processId` = `UUID.randomUUID()` (v4; JDK 25 và Spring không có v7) trong MDC; `einvoice-common.yaml` đặt `logging.pattern.level: "%5p [%X{processId:-}]"`. Log `HTTP >> start` DEBUG, `HTTP >> end ... -> status in N ms` INFO, lỗi ERROR rồi ném lại. Không header `X-Process-Id` trong response (commit 12 đưa id vào body), không log body, không log query string. Không chọn: `@Component` trong lib, `@Import`, copy filter, bean `Filter` trần, `HandlerInterceptor`, `CommonsRequestLoggingFilter`, `logging.pattern.correlation`. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-09 — **processId mỗi service riêng (commit 11)** (tags: `einvoice-spring`, `decision`): mỗi service tự sinh `processId`, không bao giờ tin header `X-Process-Id` client gửi (`bff` là cửa công khai). Truyền id giữa service là commit 17. Chưa lưu: MCP memorygraph không kết nối.
@@ -62,8 +65,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 08 | `chore/setup: add bff module and shared base config in common-web` | ✅ | [C08](lessons/commit-08-base-configuration.md) · [03](spring/03-configuration.md#implementation-commit-08) | f70a06b |
 | 09 | `chore/setup: setup OpenAPI with springdoc` | ✅ | [C09](lessons/commit-09-openapi-springdoc.md) · [04](spring/04-web-layer.md#implementation-commit-09) | e18f2ae |
 | 10 | `chore/setup: route invoice API docs through bff gateway` | ✅ | [C10](lessons/commit-10-gateway-invoice-docs.md) · [04](spring/04-web-layer.md#implementation-commit-10) | 5b72dc0 |
-| 11 | `chore/setup: setup servlet filter` | ✅ | [C11](lessons/commit-11-servlet-filter.md) · [04](spring/04-web-layer.md#implementation-commit-11) | (chờ commit) |
-| 12 | `chore/setup: setup common response dto` | ⬜ |  | |
+| 11 | `chore/setup: setup servlet filter` | ✅ | [C11](lessons/commit-11-servlet-filter.md) · [04](spring/04-web-layer.md#implementation-commit-11) | b9d0a56 |
+| 12 | `chore/setup: setup common response dto` (message thật: common JSON envelope `ResponseDto` + advice tự bọc body) | ✅ | [C12](lessons/commit-12-response-dto.md) · [04](spring/04-web-layer.md#implementation-commit-12) | (chờ commit) |
 | 13 | `chore/setup: setup exception handler and logging interceptor` | ⬜ |  | |
 | 14 | `feat/http-client: call invoice service from bff with HttpExchange` | ⬜ |  | |
 | 15 | `feat/config: shared HTTP service client config` | ⬜ |  | |
@@ -297,7 +300,35 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - Commit 31: kiểm filter vẫn chạy trước Spring Security chain.
 - Commit 59 (tracing): xem lại `logging.pattern.correlation` so với `processId`.
 
+### 2026-12-09 — Commit 12 (response chung `ResponseDto` + advice)
+
+**Đã làm:** `libs/common-web`: `ResponseDto<T>(statusCode, message, processId, data)` (record), `ResponseDtoAdvice` (`ResponseBodyAdvice<Object>`, `@RestControllerAdvice(basePackages = "com.einvoice")`) bọc body JSON của controller; đăng ký bằng `@Bean` trong `CommonWebAutoConfiguration`; thêm `spring-webmvc` (BOM). Test: `ResponseDtoAdviceTest`, `CommonWebAutoConfigurationTest` (thêm bean), `ResponseEnvelopeTest` (invoice: `processId` body = `[uuid]` log), `InvoiceRouteTest` (bff: body `{}` không bị bọc). `./gradlew build` xanh, reviewer PASS vòng đầu. Chưa chạy `bootRun`: `invoice` chưa có controller nên chưa endpoint thật nào hiện phong bì (đến commit 14/20); xem qua test.
+
+**Quyết định quan trọng:**
+- Commit 12 = DTO của NestJS `8ea24ab` + phần tự bọc của `78e85b1` (kéo lên sớm); tên theo diff: JSON envelope + advice tự bọc.
+- Không `duration` (log end đã có ms); `message` = tên `HttpStatus`, không enum `HttpMessage` (`UPDATED`/`DELETED` không phải HTTP status).
+- `processId` từ MDC, `null` khi không có filter.
+- `supports()` chỉ nhận converter Jackson; bỏ qua `ResponseDto`, `ProblemDetail`, `String`, `byte[]`.
+- Gateway proxy `bff` không bọc (copy byte, không qua converter).
+- Swagger hiện kiểu `T` thô, chưa hiện phong bì.
+- Không chọn: module `libs/common-dto`, class có setter, request attribute cho `processId`, bọc `String`.
+
+**Câu hỏi của bạn:** không có câu hỏi kiến thức (bạn duyệt các mặc định ở trên).
+
+**Để sau:**
+- Swagger schema hiện `T` thô thay vì phong bì: springdoc `OperationCustomizer` hoặc commit sau.
+- Nhánh status lạ (`HttpStatus.resolve` trả `null` → message là số) chưa có test (reviewer: minor).
+- `duration` không thêm; xem lại nếu cần ở commit log/tracing.
+- Enum message kiểu `HttpMessage` (`UPDATED`, `DELETED`) khi controller thật cần, commit 20/22.
+- Phong bì cho lời gọi nội bộ giữa service: commit 17.
+- Commit 13: `@ExceptionHandler` trả `ProblemDetail` (advice đã chừa sẵn).
+
 ## Ôn lại nhanh trước buổi sau
+
+- `ResponseBodyAdvice` chạy lúc nào so với `HttpMessageConverter`? Vì sao `supports()` phải kiểm converter Jackson?
+- Vì sao `String` và `byte[]` (springdoc) không được bọc? Bọc thì lỗi gì?
+- Vì sao advice phải bỏ qua `ProblemDetail` và `ResponseDto`?
+- Vì sao advice là `@Bean` trong auto-configuration chứ không `@Component`? `basePackages = "com.einvoice"` loại những controller nào?
 
 - `@Component` trong `libs/common-web` có chạy ở service không? Vì sao cần `AutoConfiguration.imports`?
 - Vì sao phải `MDC.remove` trong `finally`? Thiếu thì lỗi gì?

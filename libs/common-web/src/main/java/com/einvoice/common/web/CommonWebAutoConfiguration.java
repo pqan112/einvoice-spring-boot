@@ -16,4 +16,9 @@ public class CommonWebAutoConfiguration {
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
         return registration;
     }
+
+    @Bean
+    ResponseDtoAdvice responseDtoAdvice() {
+        return new ResponseDtoAdvice();
+    }
 }

@@ -46,7 +46,9 @@ class InvoiceRouteTest {
                 .uri("/api/invoice/v3/api-docs")
                 .contextPath("/api")
                 .assertThat()
-                .hasStatusOk();
+                .hasStatusOk()
+                .bodyText()
+                .isEqualTo("{}");
 
         assertThat(seenPath.get()).isEqualTo("/v3/api-docs");
         assertThat(seenPrefix.get()).isEqualTo("/api/invoice");

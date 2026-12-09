@@ -1,6 +1,6 @@
 # Web layer (tầng web)
 
-> Commit 09 tạo doc này: tài liệu OpenAPI với springdoc, Swagger UI, test web bằng `MockMvcTester`. Commit 10 thêm gateway (Spring Cloud Gateway Server WebMVC), header forwarded, danh sách spec ở Swagger UI của `bff`. Commit 11 thêm servlet filter gắn `processId` (MDC) và log request, nạp tự động từ `libs/common-web`. Các commit 12–13 (response chung, xử lý lỗi) sẽ mở rộng doc này.
+> Commit 09 tạo doc này: tài liệu OpenAPI với springdoc, Swagger UI, test web bằng `MockMvcTester`. Commit 10 thêm gateway (Spring Cloud Gateway Server WebMVC), header forwarded, danh sách spec ở Swagger UI của `bff`. Commit 11 thêm servlet filter gắn `processId` (MDC) và log request, nạp tự động từ `libs/common-web`. Commit 12 thêm response chung `ResponseDto` + advice tự bọc body JSON. Commit 13 (xử lý lỗi) sẽ mở rộng doc này.
 
 ## Thuật ngữ (đọc trước)
 
@@ -39,6 +39,13 @@
 - **(commit 11) Filter order (thứ tự filter):** số nhỏ chạy trước. `Ordered.HIGHEST_PRECEDENCE` = `Integer.MIN_VALUE` = chạy đầu tiên. Filter chạy sớm thấy mọi thứ phía sau, kể cả request bị Spring Security từ chối.
 - **(commit 11) `UUID` v4 / v7:** mã định danh 128 bit. v4 hoàn toàn ngẫu nhiên; v7 bắt đầu bằng thời gian nên sắp xếp được theo thời gian. JDK `UUID.randomUUID()` chỉ cho v4.
 - **(commit 11) `OutputCaptureExtension` / `CapturedOutput`:** extension JUnit của Spring Boot bắt mọi thứ in ra console (log) trong test để kiểm bằng AssertJ.
+- **(commit 12) Envelope (phong bì):** khung JSON bọc quanh dữ liệu thật, mọi response có cùng dạng: `{"statusCode":200,"message":"OK","processId":"...","data":{...}}`. Giống thư gửi bưu điện: nội dung thay đổi, phong bì (người gửi, mã vận đơn) luôn cùng dạng.
+- **(commit 12) `ResponseBodyAdvice`:** interface của Spring MVC cho phép chặn **giá trị controller trả về** sau khi controller chạy xong và **trước khi** nó được ghi ra JSON; có thể thay giá trị đó bằng cái khác (ở đây: bọc vào `ResponseDto`). Giống nhân viên đóng gói ở cuối dây chuyền: món đã làm xong, trước khi giao thì bỏ vào hộp chuẩn. Tương đương `NestInterceptor` (`map(...)` trên response) của NestJS.
+- **(commit 12) `@RestControllerAdvice` + `basePackages`:** class "áp dụng chung cho nhiều controller" (advice = lời khuyên áp lên nhiều chỗ). `basePackages = "com.einvoice"` giới hạn chỉ controller nằm trong package đó; controller của Boot (`/error`) và springdoc nằm ngoài nên không bị đụng.
+- **(commit 12) `HttpMessageConverter`:** thành phần biến object Java thành byte của response (và ngược lại). Spring MVC giữ 1 danh sách và chọn converter đầu tiên hợp kiểu dữ liệu + `Accept`. Ba loại cần biết: `StringHttpMessageConverter` (ghi `String` nguyên văn), `ByteArrayHttpMessageConverter` (ghi `byte[]`), converter Jackson (object → JSON).
+- **(commit 12) `JacksonJsonHttpMessageConverter`:** converter JSON của Spring Framework 7, dùng **Jackson 3** (package `tools.jackson`, không còn `com.fasterxml.jackson` ở lõi). Thay cho `MappingJackson2HttpMessageConverter` cũ. Nằm ở `org.springframework.http.converter.json`.
+- **(commit 12) `MethodParameter`:** đối tượng Spring mô tả 1 tham số hoặc **kiểu trả về** của 1 method (kèm annotation của nó). Advice nhận nó trong `supports(returnType, ...)` để biết controller method nào đang trả về.
+- Đã giải thích ở trên: MDC, auto-configuration + `.imports`, `FilterRegistrationBean` (commit 11).
 - Bean, auto-configuration, BOM, classpath: xem [01](01-architecture-and-communication.md), [02](02-gradle-multi-module.md#thuật-ngữ-đọc-trước). Profile, file import, context path: xem [03](03-configuration.md#thuật-ngữ-đọc-trước).
 
 ## What I learned
@@ -46,6 +53,8 @@
 (commit 09) Thêm starter springdoc là mỗi service có spec `/v3/api-docs` và trang `/swagger-ui.html`, không cần code setup. Code chỉ cần khi muốn đổi phần đầu spec (title, version): khai báo 1 bean `OpenAPI`. Tắt theo môi trường bằng property, đặt trong file YAML theo profile.
 
 (commit 11) Mỗi request vào service được gán 1 `processId` (UUID) bởi `ProcessIdLoggingFilter`, đặt vào MDC; mọi dòng log của request đó có `[processId]` nhờ `logging.pattern.level`. Filter log "start" (DEBUG) và "end ... -> status in N ms" (INFO). Filter nằm trong lib `common-web`, bật cho mọi service qua auto-configuration, service không phải làm gì.
+
+(commit 12) Controller chỉ `return` dữ liệu thật (record, list...). `ResponseDtoAdvice` (đăng ký qua auto-configuration của `common-web`) tự bọc thành `{statusCode, message, processId, data}`. `processId` là cùng uuid với dòng log của request (đọc từ MDC của commit 11). Body `String`, `byte[]`, `ProblemDetail` và `ResponseDto` có sẵn không bị bọc.
 
 (commit 10) `bff` thành gateway: 1 route YAML chuyển `/api/invoice/**` sang `invoice`. Swagger UI của `bff` liệt kê thêm spec `invoice` qua route đó. Để "Try it out" đúng, gateway phải gửi `X-Forwarded-*` (cần `trusted-proxies`) và `invoice` phải đọc chúng (`forwarded.strategy=framework` + `use-prefix`). Test route không cần `invoice` thật: stub bằng `HttpServer` của JDK.
 
@@ -94,7 +103,26 @@ NestJS **không** gom docs (kể cả ở HEAD): `f57f2d4` chỉ sửa lỗi đi
 
 Điểm khác về cơ chế: NestJS middleware gắn vào route (`forRoutes('*')`) bên trong app Nest; servlet filter đứng **ngoài** Spring MVC, chạy cả với request không có controller (404) và request sau này bị Spring Security chặn.
 
+(commit 12) NestJS commit `8ea24ab` "setup common response dto" (DTO) + `78e85b1` (tự bọc bằng interceptor, được kéo lên sớm).
+
+| NestJS (`D:\workspace\einvoice`) | Repo này (commit 12) |
+| --- | --- |
+| `libs/interface/src/lib/response.model.ts` (Zod): `message`, `data?`, `processID?`, `statusCode`, `duration?`; `response.dto.ts` | `libs/common-web/src/main/java/com/einvoice/common/web/ResponseDto.java`: `record ResponseDto<T>(int statusCode, String message, String processId, T data)`. HEAD NestJS đã đổi tên field thành `processId` (`libs/interfaces/src/lib/gateway/response.dto.ts`), repo này dùng luôn tên đó |
+| `apps/.../app.controller.ts` (`8ea24ab`): controller dựng tay `return { message: 'OK', statusCode: 200, data }` | không dựng tay: controller trả `data`, advice bọc |
+| `libs/interceptors/src/lib/exception.interceptor.ts` (`78e85b1`): interceptor `map` bọc + thêm `processID`, `duration` | `ResponseDtoAdvice.java` (`ResponseBodyAdvice`): bọc + `processId` từ MDC; **không** có `duration` (log end đã có ms) |
+| `libs/constants/.../http-message.enum.ts`: enum message (`OK`, `UPDATED`, `DELETED`...) | `message` = `HttpStatus.name()` (`OK`, `CREATED`); chưa có enum (`UPDATED`/`DELETED` không phải HTTP status; chờ controller thật, commit 20/22) |
+| interceptor bọc cả lỗi (cùng file) | bỏ qua `ProblemDetail`; lỗi là commit 13 |
+
+Khác về cơ chế: interceptor NestJS bọc luồng `Observable` của handler; advice Spring chạy **sau** khi converter đã được chọn, nên phải kiểm converter (xem Common mistakes).
+
 ## Core concept
+
+(commit 12)
+
+- Thứ tự trong Spring MVC: controller trả giá trị → chọn `HttpMessageConverter` → **`ResponseBodyAdvice.beforeBodyWrite`** → converter ghi byte. Advice thấy giá trị trước khi ghi, nên thay được bằng `ResponseDto`.
+- `supports(returnType, converterType)` trả `true` thì `beforeBodyWrite` mới chạy. Ở đây chỉ `true` khi converter là Jackson: body `String` (đã chọn `StringHttpMessageConverter`) và `byte[]` (springdoc) không bao giờ vào `beforeBodyWrite`.
+- Status lấy từ response thật (`ServletServerHttpResponse.getServletResponse().getStatus()`), nên đúng với `@ResponseStatus` và `ResponseEntity.status(...)`. Đọc annotation từ `returnType` sẽ sót `ResponseEntity`.
+- Gateway proxy của `bff` không bị bọc: route là `RouterFunction` copy byte từ service đích, không qua converter nào nên advice không chạy.
 
 (commit 09)
 
@@ -179,6 +207,19 @@ lib common-web ── AutoConfiguration.imports ─► CommonWebAutoConfiguratio
 
 - Mỗi service có `processId` **riêng**; bff và invoice hiện ghi 2 uuid khác nhau cho cùng 1 lời gọi. Nối chúng lại (truyền header giữa service) thuộc commit 17.
 
+(commit 12)
+
+```text
+controller method ─► giá trị trả về (record / ResponseEntity / String / byte[] / ProblemDetail)
+        │
+        ▼ chọn HttpMessageConverter
+   ┌────┴──────────────────────────────┐
+   │ Jackson ─► supports()=true ─► beforeBodyWrite ─► ResponseDto{statusCode,message,processId,data} ─► JSON
+   │ String / byte[] ─► supports()=false ─► ghi nguyên văn
+   └───────────────────────────────────┘
+bff gateway route ─► copy byte từ invoice ─► không qua converter ─► không bọc
+```
+
 ## Implementation (commit 09)
 
 - `gradle/libs.versions.toml`: `[versions] springdoc = "3.2.1"`, `[libraries] springdoc-openapi-webmvc-ui`. Đây là dependency đầu tiên của service đi qua catalog (xem Quyết định).
@@ -244,7 +285,97 @@ Quyết định:
 - **Không dùng `HandlerInterceptor`:** chỉ chạy sau `DispatcherServlet`, bỏ sót request bị Security từ chối (commit 13 dùng interceptor cho việc khác). Không dùng `CommonsRequestLoggingFilter` (không có id, không có thời gian). Không dùng `logging.pattern.correlation` (thuộc tracing). Không gắn id vào request attribute như NestJS (không ai đọc).
 - **Nhánh lỗi log ERROR** (plan không ghi level): request ném exception là sự cố thật.
 
+## Implementation (commit 12)
+
+Mới (trong `libs/common-web`, trừ test cuối):
+
+- `src/main/java/com/einvoice/common/web/ResponseDto.java`
+- `src/main/java/com/einvoice/common/web/ResponseDtoAdvice.java`
+- `src/test/java/com/einvoice/common/web/ResponseDtoAdviceTest.java`
+- `services/invoice/src/test/java/com/einvoice/invoice/ResponseEnvelopeTest.java`
+
+Sửa:
+
+- `CommonWebAutoConfiguration.java`: thêm `@Bean ResponseDtoAdvice responseDtoAdvice()`.
+- `libs/common-web/build.gradle.kts`: `implementation("org.springframework:spring-webmvc")` (cần cho `ResponseBodyAdvice`, `@RestControllerAdvice`; version từ BOM, không thêm thư viện ngoài; Jackson 3 đã có sẵn trên classpath service).
+- `CommonWebAutoConfigurationTest.java`: kiểm bean có/không có.
+- `services/bff/src/test/java/com/einvoice/bff/gateway/InvoiceRouteTest.java`: body qua gateway đúng `{}`.
+
+Service (`bff`, `invoice`) không sửa code. `OpenApiDocsTest` (commit 09) là hồi quy: nếu advice bọc nhầm `byte[]` của springdoc thì test này đỏ.
+
+Quyết định (chi tiết trong [lesson 12](../lessons/commit-12-response-dto.md#quyết-định)):
+
+- **Record bất biến**, không class có setter; field `processId` (theo HEAD NestJS).
+- **Không có `duration`**; `message` = tên `HttpStatus`, chưa có enum.
+- **`processId` từ MDC** (`ProcessIdLoggingFilter.MDC_KEY`); `null` nếu không có filter. Không dùng request attribute (2 nguồn sự thật).
+- **Bean trong auto-configuration**, kiểu trả về là class cụ thể để Spring thấy `@RestControllerAdvice` trên kiểu của bean. `@Component` trong lib không được quét (xem commit 11).
+- **`basePackages = "com.einvoice"`** loại `/error` của Boot và controller springdoc.
+- **`Object` trong `ResponseBodyAdvice<Object>`** là kiểu thật (mọi controller return), có comment.
+
 ## Important code
+
+(commit 12) Phong bì và advice:
+
+```java
+public record ResponseDto<T>(int statusCode, String message, String processId, T data) {}
+```
+
+```java
+@RestControllerAdvice(basePackages = "com.einvoice")
+public class ResponseDtoAdvice implements ResponseBodyAdvice<Object> {
+
+    @Override
+    public boolean supports(MethodParameter returnType, Class<? extends HttpMessageConverter<?>> converterType) {
+        return JacksonJsonHttpMessageConverter.class.isAssignableFrom(converterType);
+    }
+
+    @Override
+    public @Nullable Object beforeBodyWrite(@Nullable Object body, MethodParameter returnType,
+            MediaType selectedContentType, Class<? extends HttpMessageConverter<?>> selectedConverterType,
+            ServerHttpRequest request, ServerHttpResponse response) {
+        if (body instanceof ResponseDto || body instanceof ProblemDetail) {
+            return body;                                   // không bọc đôi, lỗi để commit 13
+        }
+        int status = response instanceof ServletServerHttpResponse servletResponse
+                ? servletResponse.getServletResponse().getStatus()
+                : HttpStatus.OK.value();
+        HttpStatus resolved = HttpStatus.resolve(status);
+        String message = resolved != null ? resolved.name() : String.valueOf(status);
+        return new ResponseDto<>(status, message, MDC.get(ProcessIdLoggingFilter.MDC_KEY), body);
+    }
+}
+```
+
+Đăng ký (cùng file auto-configuration với filter của commit 11):
+
+```java
+@Bean
+ResponseDtoAdvice responseDtoAdvice() {
+    return new ResponseDtoAdvice();
+}
+```
+
+Test lõi (`ResponseDtoAdviceTest`, MockMvc standalone, đủ 2 converter + filter):
+
+```java
+MockMvcTester.create(MockMvcBuilders.standaloneSetup(new TestController())
+        .setControllerAdvice(new ResponseDtoAdvice())
+        .setMessageConverters(new StringHttpMessageConverter(), new JacksonJsonHttpMessageConverter())
+        .addFilters(new ProcessIdLoggingFilter())
+        .build());
+```
+
+Test tích hợp (`ResponseEnvelopeTest`, `invoice`): `processId` trong body phải bằng `[uuid]` bắt từ log (cùng nguồn MDC):
+
+```java
+body.extractingPath("$.processId").isEqualTo(logged.group(1));
+```
+
+Body mong đợi (từ test, chưa chạy `bootRun`):
+
+```json
+{"statusCode":200,"message":"OK","processId":"<uuid>","data":{"text":"hi"}}
+```
 
 (commit 09) Bean phần đầu spec (`invoice` giống hệt, title `eInvoice invoice API`):
 
@@ -521,7 +652,27 @@ DEBUG [3f1c...-uuid] ... HTTP >> start GET /v3/api-docs
 - **Không thấy dòng `start`:** nó ở DEBUG, chỉ hiện ở profile `dev` (`com.einvoice` = debug). Ở `prod` chỉ có dòng `end`.
 - **Log query string / body:** có thể lộ token, dữ liệu cá nhân. Filter chủ ý không log.
 
+(commit 12)
+
+- **Bọc body `String`:** controller trả `String` được ghi bởi `StringHttpMessageConverter`; trả `ResponseDto` vào đó gây `ClassCastException`. Cùng lỗi với `byte[]` của springdoc (`/v3/api-docs`, `ByteArrayHttpMessageConverter`). Vì vậy `supports()` chỉ nhận converter Jackson.
+- **Quên bỏ qua `ProblemDetail`:** advice cũng chạy với giá trị trả về của `@ExceptionHandler`, nên lỗi sẽ bị bọc `data: {...problem}`. Commit 13 dựa vào việc này.
+- **Dùng tên cũ `MappingJackson2HttpMessageConverter`:** Spring 7 + Jackson 3 gọi là `JacksonJsonHttpMessageConverter`; `supports()` sai tên thì không bao giờ bọc, và không báo lỗi.
+- **`@Component` cho advice trong lib:** không được quét, advice không chạy. Dùng `@Bean` trong auto-configuration.
+- **`@Bean` trả kiểu interface/`Object`:** Spring không thấy `@RestControllerAdvice` trên kiểu khai báo; để kiểu trả về là class cụ thể.
+- **Đổi package gốc khỏi `com.einvoice`:** `basePackages` không khớp, advice ngừng chạy im lặng.
+- **`processId` là `null` trong body:** không có `ProcessIdLoggingFilter` (test slice không có filter, app không servlet). Test tích hợp cần filter.
+- **Swagger hiện `data` thô:** springdoc đọc kiểu trả về `T` của controller, không biết phong bì. Chưa sửa (để sau).
+- Import `@Nullable` từ `org.jspecify.annotations`, không phải `org.springframework.lang`.
+
 ## Interview questions
+
+(commit 12)
+
+- `ResponseBodyAdvice` chạy ở đâu trong vòng đời request? Khác interceptor NestJS ở điểm nào?
+- Vì sao `supports()` phải kiểm converter? Chuyện gì xảy ra nếu bọc body `String`?
+- Vì sao advice cũng chạy với `@ExceptionHandler`, và `ProblemDetail` xử lý thế nào?
+- Vì sao bean advice nằm trong auto-configuration chứ không phải `@Component`?
+- Vì sao gateway proxy của `bff` không bị bọc?
 
 (commit 09)
 
@@ -550,6 +701,15 @@ DEBUG [3f1c...-uuid] ... HTTP >> start GET /v3/api-docs
 
 ## Things I should remember
 
+(commit 12)
+
+- Phong bì `ResponseDto{statusCode, message, processId, data}` do `ResponseDtoAdvice` bọc; controller chỉ trả `data`.
+- Chỉ bọc khi converter là Jackson; không bọc `String`, `byte[]`, `ProblemDetail`, `ResponseDto`.
+- `message` = tên `HttpStatus`; không có `duration`; `processId` từ MDC.
+- Advice là `@Bean` trong `CommonWebAutoConfiguration`; phạm vi `basePackages = "com.einvoice"`.
+- Spring 7: `JacksonJsonHttpMessageConverter` (Jackson 3, `tools.jackson`).
+- Chưa có endpoint thật hiện phong bì tới commit 14/20.
+
 (commit 09)
 
 - springdoc 3.2.1 ↔ Boot 4.2.x; không có trong BOM Boot, version ghi ở catalog.
@@ -575,6 +735,13 @@ DEBUG [3f1c...-uuid] ... HTTP >> start GET /v3/api-docs
 - Mỗi service id riêng tới commit 17; không có header `X-Process-Id`; không log body/query.
 
 ## Exercises
+
+(commit 12)
+
+1. Trong `ResponseDtoAdvice.supports`, đổi thành `return true`, chạy `./gradlew test`: test nào đỏ, lỗi gì (`ClassCastException`)?
+2. Bỏ nhánh `body instanceof ProblemDetail`, chạy `ResponseDtoAdviceTest`: test nào đỏ?
+3. Đổi `basePackages` thành `"com.other"`, chạy `ResponseEnvelopeTest`: body có còn phong bì không?
+4. Thêm controller trả `ResponseEntity.status(404).body(...)`: `message` là gì? Status lạ (ví dụ 299) thì sao? (nhánh này chưa có test)
 
 (commit 09)
 
