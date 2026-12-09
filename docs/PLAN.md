@@ -4,12 +4,16 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** không có — commit 10 code xong, chờ bạn commit.
-- **Commit tiếp theo:** 11 — servlet filter (processId, request log).
+- **Commit đang làm:** không (commit 11 xong, chờ bạn commit).
+- **Commit tiếp theo:** 12 — common response dto.
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
+
+- 2026-12-09 — **Servlet filter ở commit 11** (tags: `einvoice-spring`, `decision`): `ProcessIdLoggingFilter` (`OncePerRequestFilter`) trong `libs/common-web`, bật bằng `CommonWebAutoConfiguration` (`@AutoConfiguration` + `@ConditionalOnWebApplication(SERVLET)`, đăng ký trong `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`) qua `FilterRegistrationBean` order `HIGHEST_PRECEDENCE + 10` (trước Security để 401 ở commit 31 vẫn có id). `processId` = `UUID.randomUUID()` (v4; JDK 25 và Spring không có v7) trong MDC; `einvoice-common.yaml` đặt `logging.pattern.level: "%5p [%X{processId:-}]"`. Log `HTTP >> start` DEBUG, `HTTP >> end ... -> status in N ms` INFO, lỗi ERROR rồi ném lại. Không header `X-Process-Id` trong response (commit 12 đưa id vào body), không log body, không log query string. Không chọn: `@Component` trong lib, `@Import`, copy filter, bean `Filter` trần, `HandlerInterceptor`, `CommonsRequestLoggingFilter`, `logging.pattern.correlation`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **processId mỗi service riêng (commit 11)** (tags: `einvoice-spring`, `decision`): mỗi service tự sinh `processId`, không bao giờ tin header `X-Process-Id` client gửi (`bff` là cửa công khai). Truyền id giữa service là commit 17. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **Pitfall filter trong lib (commit 11)** (tags: `einvoice-spring`, `pitfall`): `@Component` trong lib không được service quét (service chỉ quét package của mình) → dùng `AutoConfiguration.imports`. MDC phải xoá trong `finally` vì Tomcat tái dùng thread. `logging.pattern.correlation` dành cho tracing; in MDC tự đặt dùng `logging.pattern.level`. Chưa lưu: MCP memorygraph không kết nối.
 
 - 2026-12-09 — **Gateway route `invoice` ở commit 10** (tags: `einvoice-spring`, `decision`): Spring Cloud 2026.0.0 (Gateway 5.1.0); BOM `spring-cloud-dependencies` import chỉ ở `services/bff/build.gradle.kts` (không convention plugin, không `platform(...)`); starter `spring-cloud-starter-gateway-server-webmvc` trong catalog không version. Route YAML `invoice`: `Path=/invoice/**`, `RewritePath=/api/invoice/(?<segment>.*), /$\{segment}`, `uri: ${INVOICE_URL:http://localhost:8081}` (cấu hình có kiểu ở commit 15). Route cả `/invoice/**` (không chỉ docs): gateway thật, "Try it out" chạy; API invoice mở không xác thực tới commit 27. `springdoc.swagger-ui.urls` liệt kê `bff` + `invoice`, `urls-primary-name: bff`. Không ghi cứng `servers(...)`, không log URL docs như NestJS. Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-09 — **Header forwarded (commit 10)** (tags: `einvoice-spring`, `decision`): `bff` đặt `spring.cloud.gateway.server.webmvc.trusted-proxies: '127\.0\.0\.1|0:0:0:0:0:0:0:1'` (thiếu thì gateway không gửi `X-Forwarded-*`). Chỉ `invoice` đặt `server.request.header.forwarded.strategy: framework` + `use-prefix: true`; không đặt ở file chung vì `bff` là cửa công khai, không tin header client tự gửi. Chưa lưu: MCP memorygraph không kết nối.
@@ -57,8 +61,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 07 | `chore/setup: setup typed configuration with profiles and .env` | ✅ | [C07](lessons/commit-07-global-configuration.md) · [03](spring/03-configuration.md#implementation-commit-07) | aeb2eb3 |
 | 08 | `chore/setup: add bff module and shared base config in common-web` | ✅ | [C08](lessons/commit-08-base-configuration.md) · [03](spring/03-configuration.md#implementation-commit-08) | f70a06b |
 | 09 | `chore/setup: setup OpenAPI with springdoc` | ✅ | [C09](lessons/commit-09-openapi-springdoc.md) · [04](spring/04-web-layer.md#implementation-commit-09) | e18f2ae |
-| 10 | `chore/setup: route invoice API docs through bff gateway` | ✅ | [C10](lessons/commit-10-gateway-invoice-docs.md) · [04](spring/04-web-layer.md#implementation-commit-10) | (chờ commit) |
-| 11 | `chore/setup: setup servlet filter` | ⬜ |  | |
+| 10 | `chore/setup: route invoice API docs through bff gateway` | ✅ | [C10](lessons/commit-10-gateway-invoice-docs.md) · [04](spring/04-web-layer.md#implementation-commit-10) | 5b72dc0 |
+| 11 | `chore/setup: setup servlet filter` | ✅ | [C11](lessons/commit-11-servlet-filter.md) · [04](spring/04-web-layer.md#implementation-commit-11) | (chờ commit) |
 | 12 | `chore/setup: setup common response dto` | ⬜ |  | |
 | 13 | `chore/setup: setup exception handler and logging interceptor` | ⬜ |  | |
 | 14 | `feat/http-client: call invoice service from bff with HttpExchange` | ⬜ |  | |
@@ -274,7 +278,31 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - Test `doesNotContain("/invoice")` hơi lỏng; `RewritePath` không khớp `/api/invoice` không có `/` cuối.
 - `trusted-proxies` khi chạy trong Docker (commit sau có compose cho service).
 
+### 2026-12-09 — Commit 11 (servlet filter: processId + log request)
+
+**Đã làm:** `libs/common-web`: `ProcessIdLoggingFilter` (`OncePerRequestFilter`, UUID v4 trong MDC `processId`, log `HTTP >> start` DEBUG và `HTTP >> end ... -> status in N ms` INFO, lỗi thì ERROR + ném lại, `finally` xoá MDC), `CommonWebAutoConfiguration` (`FilterRegistrationBean`, order `HIGHEST_PRECEDENCE + 10`), file `AutoConfiguration.imports`, `logging.pattern.level: "%5p [%X{processId:-}]"` trong `einvoice-common.yaml`; dependency `spring-boot-autoconfigure`, `spring-web`, `slf4j-api`, `compileOnly` servlet API. Test: `ProcessIdLoggingFilterTest`, `CommonWebAutoConfigurationTest`, `RequestLoggingTest` (invoice). `./gradlew build` xanh, reviewer PASS sau 1 vòng sửa (lần đầu FAIL vì test chỉ kiểm message, không kiểm `[uuid]`). Chưa chạy `bootRun`: bạn tự xem bằng `curl http://localhost:8080/api/invoice/v3/api-docs`, mỗi service log `[uuid]` riêng.
+
+**Quyết định quan trọng:**
+- Auto-configuration trong lib (không `@Component`, `@Import`, copy filter, bean `Filter` trần).
+- Order `HIGHEST_PRECEDENCE + 10`: trước Security (commit 31).
+- UUID v4, không v7 (JDK 25 và Spring chỉ có v4).
+- Không header `X-Process-Id` trong response (commit 12 đưa id vào body); không tin header client gửi; mỗi service id riêng tới commit 17.
+- Start log DEBUG, end log INFO; không log body, không log query string.
+- Loại `HandlerInterceptor`, `CommonsRequestLoggingFilter`, `logging.pattern.correlation`.
+
+**Câu hỏi của bạn:** Spring có UUID v7 không? → [04](spring/04-web-layer.md#q-spring-có-uuid-v7-không-câu-hỏi-của-bạn-trong-buổi-học) (chưa kiểm mã nguồn Spring 7).
+
+**Để sau:**
+- Commit 12: `processId` vào body response; commit 13: exception handler + logging interceptor; commit 17: truyền id giữa service.
+- Commit 31: kiểm filter vẫn chạy trước Spring Security chain.
+- Commit 59 (tracing): xem lại `logging.pattern.correlation` so với `processId`.
+
 ## Ôn lại nhanh trước buổi sau
+
+- `@Component` trong `libs/common-web` có chạy ở service không? Vì sao cần `AutoConfiguration.imports`?
+- Vì sao phải `MDC.remove` trong `finally`? Thiếu thì lỗi gì?
+- Vì sao order `HIGHEST_PRECEDENCE + 10` mà không phải `LOWEST_PRECEDENCE`? Chuyện gì xảy ra khi commit 31 thêm Security?
+- Vì sao `bff` và `invoice` ghi 2 `processId` khác nhau cho cùng 1 lời gọi, và vì sao không tin `X-Process-Id` client gửi?
 
 - Gateway cần property nào để gửi `X-Forwarded-*`? Thiếu thì spec `invoice` ghi URL gì?
 - Vì sao `StripContextPath` + `StripPrefix=1` làm hỏng `X-Forwarded-Prefix`, còn `RewritePath` thì không?

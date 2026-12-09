@@ -1,6 +1,6 @@
 # Web layer (tầng web)
 
-> Commit 09 tạo doc này: tài liệu OpenAPI với springdoc, Swagger UI, test web bằng `MockMvcTester`. Commit 10 thêm gateway (Spring Cloud Gateway Server WebMVC), header forwarded, danh sách spec ở Swagger UI của `bff`. Các commit 11–13 (filter, response chung, xử lý lỗi) sẽ mở rộng doc này.
+> Commit 09 tạo doc này: tài liệu OpenAPI với springdoc, Swagger UI, test web bằng `MockMvcTester`. Commit 10 thêm gateway (Spring Cloud Gateway Server WebMVC), header forwarded, danh sách spec ở Swagger UI của `bff`. Commit 11 thêm servlet filter gắn `processId` (MDC) và log request, nạp tự động từ `libs/common-web`. Các commit 12–13 (response chung, xử lý lỗi) sẽ mở rộng doc này.
 
 ## Thuật ngữ (đọc trước)
 
@@ -28,11 +28,24 @@
 - **(commit 10) `swagger-ui.urls` / `swagger-config`:** danh sách spec cho dropdown của Swagger UI; springdoc trả cấu hình này ở `/v3/api-docs/swagger-config`.
 - **(commit 10) Stub server:** server giả tối giản trong test, đứng thay service thật, ghi lại request nhận được để test kiểm.
 - **(commit 10) `@DynamicPropertySource`:** method static trong test, thêm property lúc chạy (vd port ngẫu nhiên của stub) trước khi context Spring khởi động.
+- **(commit 11) Servlet filter:** đoạn code chạy **trước và sau** mọi request, nằm ngoài Spring MVC (trước `DispatcherServlet`). Giống bảo vệ ở cổng toà nhà: ghi giờ vào, cho đi tiếp, ghi giờ ra. Là chuẩn Jakarta Servlet (`jakarta.servlet.Filter`), không riêng Spring.
+- **(commit 11) `OncePerRequestFilter`:** lớp cha của Spring cho filter, đảm bảo chạy đúng 1 lần mỗi request (request bị forward nội bộ không chạy lại). Mình chỉ viết method `doFilterInternal`.
+- **(commit 11) Filter chain / `chain.doFilter(request, response)`:** các filter xếp thành dây chuyền. Gọi `chain.doFilter` nghĩa là "cho request đi tiếp tới filter kế, cuối cùng tới controller". Code trước dòng này chạy lúc request đi vào, code sau dòng này chạy lúc response đi ra. Không gọi thì request dừng tại filter.
+- **(commit 11) MDC (Mapped Diagnostic Context):** 1 "bảng ghi chú" của SLF4J gắn với **thread hiện tại**: `MDC.put("processId", ...)`. Mẫu log (pattern) đọc được giá trị đó bằng `%X{processId}`, nên mọi dòng log trong cùng request tự mang id, không cần truyền id qua tham số. Giống dán nhãn lên khay của khách: mọi món trên khay đều biết của ai.
+- **(commit 11) Thread pool của Tomcat:** Tomcat không tạo thread mới mỗi request mà tái dùng thread cũ. Vì MDC gắn với thread, quên xoá thì request sau thừa hưởng `processId` cũ. Vì vậy phải `MDC.remove` trong `finally`.
+- **(commit 11) Auto-configuration + file `.imports`:** class `@AutoConfiguration` mà Spring Boot tự nạp khi app khởi động, nếu tên class có trong file `META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` của một jar trên classpath. Đây là cơ chế starter dùng (xem [01](01-architecture-and-communication.md)). Cần vì service chỉ quét package của chính nó (`com.einvoice.invoice`), không thấy `@Component` nằm trong lib `com.einvoice.common.web`.
+- **(commit 11) `@ConditionalOnWebApplication(type = SERVLET)`:** điều kiện: chỉ nạp config này khi app là web servlet. App không phải web (ví dụ service chỉ chạy Kafka) thì bỏ qua.
+- **(commit 11) `FilterRegistrationBean`:** bean "hồ sơ đăng ký" của 1 filter với Tomcat: cho phép đặt **thứ tự** (`setOrder`), URL áp dụng... Khai báo bean `Filter` trần cũng chạy, nhưng không đặt được thứ tự rõ ràng.
+- **(commit 11) Filter order (thứ tự filter):** số nhỏ chạy trước. `Ordered.HIGHEST_PRECEDENCE` = `Integer.MIN_VALUE` = chạy đầu tiên. Filter chạy sớm thấy mọi thứ phía sau, kể cả request bị Spring Security từ chối.
+- **(commit 11) `UUID` v4 / v7:** mã định danh 128 bit. v4 hoàn toàn ngẫu nhiên; v7 bắt đầu bằng thời gian nên sắp xếp được theo thời gian. JDK `UUID.randomUUID()` chỉ cho v4.
+- **(commit 11) `OutputCaptureExtension` / `CapturedOutput`:** extension JUnit của Spring Boot bắt mọi thứ in ra console (log) trong test để kiểm bằng AssertJ.
 - Bean, auto-configuration, BOM, classpath: xem [01](01-architecture-and-communication.md), [02](02-gradle-multi-module.md#thuật-ngữ-đọc-trước). Profile, file import, context path: xem [03](03-configuration.md#thuật-ngữ-đọc-trước).
 
 ## What I learned
 
 (commit 09) Thêm starter springdoc là mỗi service có spec `/v3/api-docs` và trang `/swagger-ui.html`, không cần code setup. Code chỉ cần khi muốn đổi phần đầu spec (title, version): khai báo 1 bean `OpenAPI`. Tắt theo môi trường bằng property, đặt trong file YAML theo profile.
+
+(commit 11) Mỗi request vào service được gán 1 `processId` (UUID) bởi `ProcessIdLoggingFilter`, đặt vào MDC; mọi dòng log của request đó có `[processId]` nhờ `logging.pattern.level`. Filter log "start" (DEBUG) và "end ... -> status in N ms" (INFO). Filter nằm trong lib `common-web`, bật cho mọi service qua auto-configuration, service không phải làm gì.
 
 (commit 10) `bff` thành gateway: 1 route YAML chuyển `/api/invoice/**` sang `invoice`. Swagger UI của `bff` liệt kê thêm spec `invoice` qua route đó. Để "Try it out" đúng, gateway phải gửi `X-Forwarded-*` (cần `trusted-proxies`) và `invoice` phải đọc chúng (`forwarded.strategy=framework` + `use-prefix`). Test route không cần `invoice` thật: stub bằng `HttpServer` của JDK.
 
@@ -65,6 +78,22 @@
 
 NestJS **không** gom docs (kể cả ở HEAD): `f57f2d4` chỉ sửa lỗi điều kiện của `ae9b3e5`. Gom docs qua gateway là thiết kế riêng của repo này.
 
+
+(commit 11) NestJS commit `803368e` "setup middleware".
+
+| NestJS (`D:\workspace\einvoice`, commit `803368e`) | Repo này (commit 11) |
+| --- | --- |
+| `libs/middlewares/src/lib/logger.middleware.ts`: `LoggerMiddleware implements NestMiddleware` | `libs/common-web/src/main/java/com/einvoice/common/web/ProcessIdLoggingFilter.java`: `extends OncePerRequestFilter` |
+| `apps/bff/src/app/app.module.ts`: `configure(consumer) { consumer.apply(LoggerMiddleware).forRoutes('*') }` (mỗi app tự đăng ký) | `CommonWebAutoConfiguration` + file `.imports` trong lib: mọi service servlet tự nhận filter, không sửa code service |
+| `libs/utils/src/lib/string.util.ts`: `getProcessId()` trả `v7()` (UUID v7, theo thời gian) | `UUID.randomUUID()` (v4): JDK 25 và Spring chỉ có v4; v7 cần thư viện ngoài hoặc ~15 dòng, mà id log không cần sắp theo thời gian |
+| `libs/constants/src/lib/common.constant.ts`: `MetadataKeys.PROCESS_ID = 'processId'`, `START_TIME`; gán vào `req[...]` | hằng `ProcessIdLoggingFilter.MDC_KEY = "processId"`; id nằm trong MDC (thread), không gắn vào request vì chưa ai đọc |
+| log `HTTP >> Start process '<id>' >> path ... >> input: <body>` | `HTTP >> start GET /uri` (DEBUG), **không** log body (dữ liệu cá nhân, phải bọc request để đọc lại) và **không** log query string (có thể chứa token) |
+| log `HTTP >> End process ... duration: N ms` bằng cách bọc `res.send` | `HTTP >> end GET /uri -> 200 in N ms` (INFO) sau `chain.doFilter`, có thêm status |
+| id lấy từ `req.id` của pino-http nếu có, không thì `getProcessId()` | luôn sinh id mới; bỏ qua header `X-Process-Id` client gửi (`bff` là cửa công khai) |
+| id đi vào log nhờ pino-http (`createLoggerModule`) | id đi vào log nhờ `logging.pattern.level: "%5p [%X{processId:-}]"` trong `einvoice-common.yaml` |
+
+Điểm khác về cơ chế: NestJS middleware gắn vào route (`forRoutes('*')`) bên trong app Nest; servlet filter đứng **ngoài** Spring MVC, chạy cả với request không có controller (404) và request sau này bị Spring Security chặn.
+
 ## Core concept
 
 (commit 09)
@@ -81,6 +110,19 @@ NestJS **không** gom docs (kể cả ở HEAD): `f57f2d4` chỉ sửa lỗi đi
 - Header forwarded đi 2 đầu: gateway **gửi** (`XForwardedRequestHeadersFilter`, chỉ bật khi có `trusted-proxies`), service phía sau **đọc** (`ForwardedHeaderFilter` khi `strategy=framework`; `X-Forwarded-Prefix` chỉ được dùng khi `use-prefix=true`).
 - springdoc tính `servers[0].url` từ request hiện tại mỗi lần gọi, nên khi request đã được `ForwardedHeaderFilter` sửa thì URL là `http://localhost:8080/api/invoice`.
 - Khi đặt `springdoc.swagger-ui.urls`, springdoc **bỏ** spec của chính app khỏi dropdown, nên phải tự liệt kê `bff` (đọc mã nguồn springdoc 3.2.1, docs không ghi).
+
+
+(commit 11)
+
+- `doFilterInternal`: lấy giờ bắt đầu, `MDC.put`, log start, `chain.doFilter`, log end. Nếu chain ném exception: log ERROR `failed ... <TênException>` rồi **ném lại** (filter không nuốt lỗi). `finally` luôn `MDC.remove`.
+- Log "end" nằm **sau** `chain.doFilter`, nên `response.getStatus()` đã là status cuối cùng.
+- Vì sao lib không dùng `@Component`: service chạy `@SpringBootApplication` trong `com.einvoice.invoice`, chỉ quét package đó. Class ở `com.einvoice.common.web` không được thấy. Lib phải tự khai báo qua `AutoConfiguration.imports`.
+- Thứ tự `HIGHEST_PRECEDENCE + 10`: sau các filter hệ thống chạy trước tiên (CharacterEncoding, Forwarded: `HIGHEST_PRECEDENCE`), trước `RequestContextFilter` (-105) và Spring Security (-100). Nhờ vậy khi commit 31 thêm Security, request bị 401/403 vẫn có `processId` và được log.
+- Pattern `%5p [%X{processId:-}]`: `%5p` là level canh 5 ký tự, `%X{processId:-}` đọc MDC, `:-` = rỗng nếu không có (log lúc khởi động, ngoài request). Dùng `logging.pattern.level`, không phải `logging.pattern.correlation` (cái đó dành cho tracing/Micrometer).
+
+### Q: Spring có UUID v7 không? (câu hỏi của bạn trong buổi học)
+
+Theo hiểu biết của mình: không. `UUID.randomUUID()` của JDK 25 chỉ sinh v4 (ngẫu nhiên). Các `IdGenerator` của Spring (`JdkIdGenerator`, `AlternativeJdkIdGenerator`, `SimpleIdGenerator`) cũng chỉ sinh UUID ngẫu nhiên v4 (hoặc đếm tuần tự cho test). **Chưa kiểm với mã nguồn Spring Framework 7**, nên coi là chưa xác minh. Muốn v7 thì thêm thư viện `java-uuid-generator` hoặc tự viết ~15 dòng (48 bit mili giây + bit ngẫu nhiên). Repo này chọn v4 vì id chỉ để gom log của 1 request, không cần sắp theo thời gian; NestJS dùng v7 vì thư viện `uuid` có sẵn.
 
 ## Architecture
 
@@ -117,6 +159,26 @@ Trình duyệt ─► bff :8080 /api/swagger-ui.html
 - Tắt `invoice`: gateway trả 500 cho `/api/invoice/**`, phần còn lại của `bff` vẫn chạy.
 - Spec của `bff` không chứa route gateway (springdoc không quét route của gateway).
 
+
+(commit 11)
+
+```text
+Client ─► bff :8080
+            │ filter chain (Tomcat)
+            │  CharacterEncoding / Forwarded   (HIGHEST_PRECEDENCE)
+            │  ProcessIdLoggingFilter          (HIGHEST_PRECEDENCE + 10)  ◄─ MDC processId = uuid A
+            │  RequestContextFilter (-105), Spring Security (-100, commit 31)
+            │  DispatcherServlet ─► gateway route
+            ▼
+          invoice :8081
+            │  ProcessIdLoggingFilter  ◄─ MDC processId = uuid B  (id riêng, khác A tới commit 17)
+            │  DispatcherServlet ─► controller
+
+lib common-web ── AutoConfiguration.imports ─► CommonWebAutoConfiguration ─► FilterRegistrationBean
+```
+
+- Mỗi service có `processId` **riêng**; bff và invoice hiện ghi 2 uuid khác nhau cho cùng 1 lời gọi. Nối chúng lại (truyền header giữa service) thuộc commit 17.
+
 ## Implementation (commit 09)
 
 - `gradle/libs.versions.toml`: `[versions] springdoc = "3.2.1"`, `[libraries] springdoc-openapi-webmvc-ui`. Đây là dependency đầu tiên của service đi qua catalog (xem Quyết định).
@@ -152,6 +214,35 @@ Quyết định:
 - **Cấu hình forwarded chỉ ở `invoice`**, không ở file chung: `bff` là cửa công khai, không tin header client tự gửi.
 - **Không ghi cứng `servers(...)`** trong bean `OpenAPI`; **không log URL docs** như NestJS.
 - URL `invoice` = placeholder `INVOICE_URL`; cấu hình có kiểu cho URL service ở commit 15.
+
+## Implementation (commit 11)
+
+Mới (đều trong `libs/common-web`, trừ test cuối):
+
+- `src/main/java/com/einvoice/common/web/ProcessIdLoggingFilter.java`
+- `src/main/java/com/einvoice/common/web/CommonWebAutoConfiguration.java`
+- `src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` (1 dòng: tên đầy đủ của `CommonWebAutoConfiguration`)
+- `src/test/java/com/einvoice/common/web/ProcessIdLoggingFilterTest.java`, `CommonWebAutoConfigurationTest.java`
+- `services/invoice/src/test/java/com/einvoice/invoice/RequestLoggingTest.java`
+
+Sửa:
+
+- `libs/common-web/build.gradle.kts`: `implementation` `spring-boot-autoconfigure`, `spring-web`, `slf4j-api`; `compileOnly` `jakarta.servlet-api` (Tomcat của service đã có servlet API lúc chạy); test: `spring-boot-starter-webmvc`, `spring-boot-starter-webmvc-test`. Không thêm thư viện ngoài hệ sinh thái Spring.
+- `libs/common-web/src/main/resources/einvoice-common.yaml`: `logging.pattern.level`.
+
+Service (`bff`, `invoice`) **không sửa dòng nào**: đã phụ thuộc `common-web` từ commit 04.
+
+Quyết định:
+
+- **Auto-configuration, không `@Component`/`@Import`/copy filter vào từng service:** `@Component` không được quét; `@Import` buộc mỗi service tự nhớ; copy lặp code. Bean `Filter` trần cũng không đặt được thứ tự rõ ràng, nên dùng `FilterRegistrationBean`.
+- **Thứ tự `HIGHEST_PRECEDENCE + 10`** (lý do ở Core concept).
+- **UUID v4**, không v7 (xem Q ở trên).
+- **Không có header `X-Process-Id` trong response:** commit 12 đưa id vào body như NestJS; gateway còn có thể nhân đôi header (bff + invoice cùng gửi).
+- **Start log ở DEBUG**, end log ở INFO: INFO cả hai thì log production gấp đôi. Profile `dev` bật `com.einvoice` = debug nên thấy cả hai.
+- **Không log body, không log query string** (dữ liệu cá nhân, token).
+- **Không tin `X-Process-Id` client gửi:** `bff` là cửa công khai; truyền id giữa service là commit 17.
+- **Không dùng `HandlerInterceptor`:** chỉ chạy sau `DispatcherServlet`, bỏ sót request bị Security từ chối (commit 13 dùng interceptor cho việc khác). Không dùng `CommonsRequestLoggingFilter` (không có id, không có thời gian). Không dùng `logging.pattern.correlation` (thuộc tracing). Không gắn id vào request attribute như NestJS (không ai đọc).
+- **Nhánh lỗi log ERROR** (plan không ghi level): request ném exception là sự cố thật.
 
 ## Important code
 
@@ -319,6 +410,84 @@ class InvoiceRouteTest {
 - `.contextPath("/api")`: MockMvc không tự áp `server.servlet.context-path`; phải khai để `RewritePath` thấy `/api/invoice/...`.
 - Không dùng WireMock (chưa rõ hỗ trợ Boot 4) hay `MockRestServiceServer` (không gắn được vào `RestClient` bên trong gateway).
 
+
+(commit 11) Filter:
+
+```java
+public class ProcessIdLoggingFilter extends OncePerRequestFilter {
+
+    public static final String MDC_KEY = "processId";
+
+    @Override
+    protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
+            throws ServletException, IOException {
+        long startNanos = System.nanoTime();
+        MDC.put(MDC_KEY, UUID.randomUUID().toString());
+        String method = request.getMethod();
+        String uri = request.getRequestURI();          // không có query string
+        log.debug("HTTP >> start {} {}", method, uri);
+        try {
+            chain.doFilter(request, response);         // request đi tiếp
+            log.info("HTTP >> end {} {} -> {} in {} ms", method, uri, response.getStatus(), elapsedMillis(startNanos));
+        } catch (IOException | ServletException | RuntimeException e) {
+            log.error("HTTP >> failed {} {} {} in {} ms", method, uri,
+                    e.getClass().getSimpleName(), elapsedMillis(startNanos));
+            throw e;                                   // không nuốt lỗi
+        } finally {
+            MDC.remove(MDC_KEY);                       // Tomcat dùng lại thread
+        }
+    }
+}
+```
+
+Auto-configuration + file `.imports`:
+
+```java
+@AutoConfiguration
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+public class CommonWebAutoConfiguration {
+
+    @Bean
+    FilterRegistrationBean<ProcessIdLoggingFilter> processIdLoggingFilter() {
+        var registration = new FilterRegistrationBean<>(new ProcessIdLoggingFilter());
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 10);
+        return registration;
+    }
+}
+```
+
+```text
+# libs/common-web/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports
+com.einvoice.common.web.CommonWebAutoConfiguration
+```
+
+```yaml
+# libs/common-web/src/main/resources/einvoice-common.yaml
+logging:
+  pattern:
+    level: "%5p [%X{processId:-}]"
+```
+
+Test:
+
+- `ProcessIdLoggingFilterTest` (không cần Spring context; `MockHttpServletRequest/Response` + lambda làm `FilterChain`): UUID hợp lệ trong MDC khi chain chạy và `null` sau đó; 2 request ra 2 id khác nhau; log end có `-> 200`; chain ném `IllegalStateException` thì log `failed`, exception được ném lại, MDC sạch.
+- `CommonWebAutoConfigurationTest`: `WebApplicationContextRunner` thấy đúng 1 `FilterRegistrationBean` với order `MIN + 10`; `ApplicationContextRunner` (không web) thì không có bean.
+- `RequestLoggingTest` (`invoice`, `@SpringBootTest` + `MockMvcTester` + `OutputCaptureExtension`): chứng minh filter được **auto-config thật** nạp vào service:
+
+```java
+assertThat(output.getOut())
+        .containsPattern("\\[[0-9a-f-]{36}\\].*HTTP >> end GET /v3/api-docs -> 200");
+```
+
+Regex bắt cả `[uuid]` lẫn nội dung message. Bản đầu chỉ kiểm message nên reviewer báo FAIL (test vẫn xanh dù `logging.pattern.level` hỏng).
+
+Log mong đợi (do bạn chạy, chưa chạy `bootRun` trong phiên này):
+
+```text
+DEBUG [3f1c...-uuid] ... HTTP >> start GET /v3/api-docs
+ INFO [3f1c...-uuid] ... HTTP >> end GET /v3/api-docs -> 200 in 12 ms
+```
+
 ## Common mistakes
 
 (commit 09)
@@ -341,6 +510,17 @@ class InvoiceRouteTest {
 - **Bật forwarded ở `bff` (file chung):** client tự gửi `X-Forwarded-Host` giả là đổi được URL app tự thấy. Chỉ bật ở service sau gateway.
 - **`RewritePath` cần phần đuôi:** `/api/invoice` (không `/` cuối) không khớp regex `/api/invoice/(?<segment>.*)`.
 
+
+(commit 11)
+
+- **Đặt filter bằng `@Component` trong lib:** service không quét package của lib, filter không chạy, không báo lỗi. Dùng `AutoConfiguration.imports`.
+- **Quên `MDC.remove` trong `finally`:** Tomcat tái dùng thread, request sau mang `processId` cũ (log sai id, khó điều tra). Phải xoá cả khi có exception.
+- **Dùng `logging.pattern.correlation` để in MDC:** thuộc về tracing (Micrometer, commit 59). Với MDC tự đặt, dùng `logging.pattern.level`.
+- **Tên file `.imports` sai chính tả:** Boot bỏ qua im lặng. Tên đúng: `org.springframework.boot.autoconfigure.AutoConfiguration.imports`.
+- **Chạy 2 service, thấy 2 uuid khác nhau cho 1 lời gọi:** không phải lỗi; id nối giữa service là commit 17.
+- **Không thấy dòng `start`:** nó ở DEBUG, chỉ hiện ở profile `dev` (`com.einvoice` = debug). Ở `prod` chỉ có dòng `end`.
+- **Log query string / body:** có thể lộ token, dữ liệu cá nhân. Filter chủ ý không log.
+
 ## Interview questions
 
 (commit 09)
@@ -358,6 +538,15 @@ class InvoiceRouteTest {
 - Predicate và filter của 1 route khác nhau thế nào?
 - `X-Forwarded-Prefix` dùng để làm gì? Vì sao không bật đọc header forwarded ở cửa công khai?
 - Làm sao test 1 route gateway mà không chạy service đích?
+
+
+(commit 11)
+
+- Servlet filter khác `HandlerInterceptor` ở đâu? Vì sao log request đặt ở filter?
+- MDC là gì? Vì sao phải xoá trong `finally`?
+- Vì sao `@Component` trong lib không chạy ở service? `AutoConfiguration.imports` giải quyết thế nào?
+- `FilterRegistrationBean` cho thêm gì so với bean `Filter` trần?
+- Vì sao filter của mình phải chạy trước Spring Security?
 
 ## Things I should remember
 
@@ -377,6 +566,14 @@ class InvoiceRouteTest {
 - `invoice`: `forwarded.strategy=framework` + `use-prefix=true`.
 - `urls` đặt rồi thì phải tự liệt kê spec của chính `bff`.
 
+
+(commit 11)
+
+- Filter trong `libs/common-web` được bật cho mọi service servlet nhờ `AutoConfiguration.imports`; order `HIGHEST_PRECEDENCE + 10`.
+- `processId` = UUID v4 trong MDC, mẫu log `%5p [%X{processId:-}]`; start = DEBUG, end = INFO, lỗi = ERROR + ném lại.
+- Luôn `MDC.remove` trong `finally`.
+- Mỗi service id riêng tới commit 17; không có header `X-Process-Id`; không log body/query.
+
 ## Exercises
 
 (commit 09)
@@ -392,3 +589,10 @@ class InvoiceRouteTest {
 2. Đổi filter thành `StripContextPath` + `StripPrefix=1`, chạy `InvoiceRouteTest`, đọc giá trị `X-Forwarded-Prefix` trong lỗi.
 3. Bỏ `use-prefix: true` ở `invoice`, chạy `ForwardedServerUrlTest`: URL thiếu phần nào?
 4. Tắt `invoice`, gọi `/api/invoice/v3/api-docs` và `/api/v3/api-docs`: mã trả về là gì?
+
+(commit 11)
+
+1. Chạy `bff` + `invoice`, gọi `curl http://localhost:8080/api/invoice/v3/api-docs`: mỗi service log `[uuid]` nào? Có giống nhau không?
+2. Tạm xoá dòng trong file `.imports`, chạy `RequestLoggingTest`: lỗi gì? Trả lại như cũ.
+3. Tạm bỏ `finally { MDC.remove }`, chạy `ProcessIdLoggingFilterTest`: test nào đỏ?
+4. Đổi order thành `Ordered.LOWEST_PRECEDENCE`: `processId` còn nằm trong log của filter nào chạy trước?

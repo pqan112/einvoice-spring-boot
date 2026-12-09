@@ -3,3 +3,6 @@ spring:
     import: optional:file:.env[.properties]
   profiles:
     default: dev
+logging:
+  pattern:
+    level: "%5p [%X{processId:-}]"
