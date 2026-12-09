@@ -1,6 +1,6 @@
 # Commit 09 — OpenAPI với springdoc
 
-- **Commit:** (chờ commit)
+- **Commit:** e18f2ae
 - **Kiến thức:** [Thuật ngữ](../spring/04-web-layer.md#thuật-ngữ-đọc-trước) · [So sánh NestJS](../spring/04-web-layer.md#so-sánh-với-bản-nestjs) · [Implementation (commit 09)](../spring/04-web-layer.md#implementation-commit-09) · [Common mistakes](../spring/04-web-layer.md#common-mistakes)
 
 ## Mục tiêu

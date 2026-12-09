@@ -19,5 +19,5 @@ description: Start a commit of the einvoice-spring-boot learning project. Use wh
    4. Files to create or change
    5. Step-by-step implementation plan, including tests
    6. New dependencies + why (only if needed)
-6. Wait for my go-ahead. Run agent `coder` with the approved plan plus every decision and change I made in chat (it never sees the conversation). Check its report and the diff against the plan; send gaps back to the same coder with `SendMessage` (at most 2 rounds). Report deviations and open questions to me.
+6. Wait for my go-ahead. Run agent `coder` with the approved plan plus every decision and change I made in chat (it never sees the conversation). Check its report and the diff against the plan. Then run agent `reviewer` (prompt: plan, my chat decisions, coder report). Review loop: PASS = stop, no more loop. FAIL = send the findings to the same coder with `SendMessage`, then ask the same reviewer to re-check with `SendMessage`; at most 2 fix rounds. Still FAIL after round 2 = stop and show me the open findings (never loop further). Report deviations and open questions to me.
 7. When done, run the `commit-finish` skill.

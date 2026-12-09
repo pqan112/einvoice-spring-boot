@@ -6,6 +6,11 @@ spring:
 
 server:
   port: ${PORT:8081}
+  request:
+    header:
+      forwarded:
+        strategy: framework
+        use-prefix: true
 
 einvoice:
   app:

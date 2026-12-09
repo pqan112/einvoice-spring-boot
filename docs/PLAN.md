@@ -4,12 +4,19 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 
 ## Trạng thái hiện tại
 
-- **Commit đang làm:** 09 — OpenAPI với springdoc (code xong, chờ bạn commit).
-- **Commit tiếp theo:** 10 — gom docs OpenAPI ở `bff` (Spring Cloud Gateway Server WebMVC).
+- **Commit đang làm:** không có — commit 10 code xong, chờ bạn commit.
+- **Commit tiếp theo:** 11 — servlet filter (processId, request log).
 
 ## Quyết định chờ lưu
 
 (Quyết định chưa lưu được vào memorygraph vì timeout. Trống = không có.)
+
+- 2026-12-09 — **Gateway route `invoice` ở commit 10** (tags: `einvoice-spring`, `decision`): Spring Cloud 2026.0.0 (Gateway 5.1.0); BOM `spring-cloud-dependencies` import chỉ ở `services/bff/build.gradle.kts` (không convention plugin, không `platform(...)`); starter `spring-cloud-starter-gateway-server-webmvc` trong catalog không version. Route YAML `invoice`: `Path=/invoice/**`, `RewritePath=/api/invoice/(?<segment>.*), /$\{segment}`, `uri: ${INVOICE_URL:http://localhost:8081}` (cấu hình có kiểu ở commit 15). Route cả `/invoice/**` (không chỉ docs): gateway thật, "Try it out" chạy; API invoice mở không xác thực tới commit 27. `springdoc.swagger-ui.urls` liệt kê `bff` + `invoice`, `urls-primary-name: bff`. Không ghi cứng `servers(...)`, không log URL docs như NestJS. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **Header forwarded (commit 10)** (tags: `einvoice-spring`, `decision`): `bff` đặt `spring.cloud.gateway.server.webmvc.trusted-proxies: '127\.0\.0\.1|0:0:0:0:0:0:0:1'` (thiếu thì gateway không gửi `X-Forwarded-*`). Chỉ `invoice` đặt `server.request.header.forwarded.strategy: framework` + `use-prefix: true`; không đặt ở file chung vì `bff` là cửa công khai, không tin header client tự gửi. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **Pitfall prefix ghép đôi (commit 10)** (tags: `einvoice-spring`, `pitfall`): `StripContextPath` + `StripPrefix=1` làm `X-Forwarded-Prefix` = `/api/invoice,/invoice` → URL server `.../api/invoice/invoice`; `prefix-append=false` thì mất `/api`. Dùng 1 `RewritePath`. Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **Pitfall tên property gateway/Boot (commit 10)** (tags: `einvoice-spring`, `pitfall`): trang docs HttpHeadersFilters ghi sai `x-forwarded.*`, đúng là `spring.cloud.gateway.server.webmvc.x-forwarded-request-headers-filter.*`; `server.forward-headers-strategy` deprecated → `server.request.header.forwarded.strategy` (`native` cũ = `web-server`). Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **Pitfall NestJS f57f2d4 (commit 10)** (tags: `einvoice-spring`, `pitfall`): `f57f2d4` không gom docs, chỉ sửa điều kiện `isDev` bị ngược của `ae9b3e5` và log URL docs; NestJS không có gateway. Commit 10 là thiết kế riêng, tên đổi thành "route invoice API docs through bff gateway". Chưa lưu: MCP memorygraph không kết nối.
+- 2026-12-09 — **Thêm agent `reviewer` (Sonnet, chỉ đọc)** (tags: `einvoice-spring`, `decision`): REPLACES "bỏ `code-reviewer`" ở quyết định agents 2026-12-08. Vòng lặp: coder xong → reviewer (PASS/FAIL) → FAIL thì main gửi findings cho cùng coder bằng `SendMessage`, rồi nhờ cùng reviewer kiểm lại; tối đa 2 vòng sửa; PASS thì dừng ngay; còn FAIL sau vòng 2 thì dừng và báo lỗi cho bạn. Lý do: docs Claude Code khuyên reviewer chỉ đọc + tiêu chí pass/fail, không khuyên loop vô hạn. Không dùng `/loop` (dành cho polling) và không dùng hook Stop chạy build (tốn ~26s mỗi lượt). Chưa lưu: MCP memorygraph không kết nối.
 
 - 2026-12-08 — **springdoc ở commit 09** (tags: `einvoice-spring`, `decision`): `org.springdoc:springdoc-openapi-starter-webmvc-ui` 3.2.1 (hợp Boot 4.2.x; không dùng 3.2.0 vì build trên Boot 4.1) cho `bff` và `invoice`. Không thêm endpoint (spec rỗng; endpoint thật ở 14, 20). Title/version: bean `OpenAPI` trong `OpenApiConfig` mỗi service, không đưa vào `common-web` (lib sẽ phải phụ thuộc springdoc + auto-config). Chưa lưu: MCP memorygraph không kết nối.
 - 2026-12-08 — **Ngoại lệ catalog** (tags: `einvoice-spring`, `decision`): dependency không có trong BOM Boot (springdoc) vào `gradle/libs.versions.toml` ngay, dùng `libs.springdoc.openapi.webmvc.ui`; dependency do BOM Boot quản lý vẫn ghi chuỗi tới commit 57. Lý do: tránh lặp version ở nhiều file. Chưa lưu: MCP memorygraph không kết nối.
@@ -49,8 +56,8 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 | 06 | `chore/setup: add commit-msg hook to check message format` | ✅ | [C06](lessons/commit-06-commit-msg-hook.md) · [02](spring/02-gradle-multi-module.md#implementation-commit-06) | df3ecac |
 | 07 | `chore/setup: setup typed configuration with profiles and .env` | ✅ | [C07](lessons/commit-07-global-configuration.md) · [03](spring/03-configuration.md#implementation-commit-07) | aeb2eb3 |
 | 08 | `chore/setup: add bff module and shared base config in common-web` | ✅ | [C08](lessons/commit-08-base-configuration.md) · [03](spring/03-configuration.md#implementation-commit-08) | f70a06b |
-| 09 | `chore/setup: setup OpenAPI with springdoc` | ✅ | [C09](lessons/commit-09-openapi-springdoc.md) · [04](spring/04-web-layer.md#implementation-commit-09) | (chờ commit) |
-| 10 | `chore/setup: aggregate OpenAPI docs at bff` | ⬜ |  | |
+| 09 | `chore/setup: setup OpenAPI with springdoc` | ✅ | [C09](lessons/commit-09-openapi-springdoc.md) · [04](spring/04-web-layer.md#implementation-commit-09) | e18f2ae |
+| 10 | `chore/setup: route invoice API docs through bff gateway` | ✅ | [C10](lessons/commit-10-gateway-invoice-docs.md) · [04](spring/04-web-layer.md#implementation-commit-10) | (chờ commit) |
 | 11 | `chore/setup: setup servlet filter` | ⬜ |  | |
 | 12 | `chore/setup: setup common response dto` | ⬜ |  | |
 | 13 | `chore/setup: setup exception handler and logging interceptor` | ⬜ |  | |
@@ -245,7 +252,33 @@ Mở file này đầu mỗi buổi để biết: đã làm gì, đang ở đâu,
 - Commit 10: Spring Cloud 2026.0.0 + gateway WebMVC, route tới `invoice` (`StripContextPath` đầu tiên), `server.request.header.forwarded.use-prefix=true` nếu Swagger sau proxy cần prefix.
 - Security scheme (bearer) cho spec ở commit 27/31.
 
+### 2026-12-09 — Commit 10 (route docs `invoice` qua gateway ở `bff`)
+
+**Đã làm:** Spring Cloud 2026.0.0 (BOM import chỉ ở `services/bff/build.gradle.kts`) + `spring-cloud-starter-gateway-server-webmvc` (catalog, không version); route `invoice` (`Path=/invoice/**`, `RewritePath=/api/invoice/(?<segment>.*), /$\{segment}`, `uri: ${INVOICE_URL:http://localhost:8081}`); `trusted-proxies` localhost; `springdoc.swagger-ui.urls` (`bff`, `invoice`), `urls-primary-name: bff`; `invoice` bật `server.request.header.forwarded.strategy: framework` + `use-prefix: true`. Test: `InvoiceRouteTest` (stub `HttpServer` JDK), `SwaggerUrlsTest`, `ForwardedServerUrlTest`. `./gradlew spotlessApply build` xanh, reviewer PASS. Đã thấy: `/api/invoice/v3/api-docs` trả spec với `servers[0].url = http://localhost:8080/api/invoice`; swagger-config có `bff` + `invoice`; tắt `invoice` → gateway 500, `bff` vẫn 200; spec `bff` không có route gateway.
+
+**Quyết định quan trọng:**
+- Route cả `/invoice/**` (gateway thật, "Try it out" chạy được); API `invoice` mở không xác thực tới commit 27.
+- BOM Spring Cloud chỉ ở build `bff` (không convention plugin, không `platform(...)`); starter vào catalog không version.
+- Route bằng YAML, không `RouterFunction` Java; URL từ `INVOICE_URL` (cấu hình có kiểu ở commit 15).
+- `trusted-proxies` bắt buộc để gateway gửi `X-Forwarded-*`; cấu hình đọc forwarded chỉ ở `invoice`, không ở file chung (`bff` là cửa công khai).
+- 1 filter `RewritePath` thay `StripContextPath` + `StripPrefix=1` của plan (prefix bị ghép đôi).
+- Không ghi cứng `servers(...)`; không log URL docs như NestJS.
+- Đổi tên tạm "aggregate OpenAPI docs at bff" → "route invoice API docs through bff gateway"; NestJS `f57f2d4` không gom docs, chỉ sửa điều kiện `isDev`.
+- Quy trình: thêm agent `reviewer`, vòng sửa tối đa 2 lần (xem "Quyết định chờ lưu").
+
+**Câu hỏi của bạn:** chữ `libs` trong `implementation(libs.spring.cloud.gateway.server.webmvc)` ở đâu ra → [02](spring/02-gradle-multi-module.md#q-trong-implementationlibsspringcloudgatewayserverwebmvc-chữ-libs-ở-đâu-ra-vì-sao-cần-câu-hỏi-của-bạn-trong-buổi-học).
+
+**Để sau:**
+- Xác thực cho route `/invoice/**` ở commit 27 (Keycloak).
+- URL service có kiểu (`@ConfigurationProperties`) ở commit 15; xem lại `INVOICE_URL`.
+- Test `doesNotContain("/invoice")` hơi lỏng; `RewritePath` không khớp `/api/invoice` không có `/` cuối.
+- `trusted-proxies` khi chạy trong Docker (commit sau có compose cho service).
+
 ## Ôn lại nhanh trước buổi sau
+
+- Gateway cần property nào để gửi `X-Forwarded-*`? Thiếu thì spec `invoice` ghi URL gì?
+- Vì sao `StripContextPath` + `StripPrefix=1` làm hỏng `X-Forwarded-Prefix`, còn `RewritePath` thì không?
+- Vì sao chỉ `invoice` bật `server.request.header.forwarded.*` mà `bff` thì không?
 
 - springdoc lấy spec từ đâu? Vì sao không cần code setup như `SwaggerModule.setup`?
 - Vì sao test springdoc dùng `@SpringBootTest` + `@AutoConfigureMockMvc` mà không dùng `@WebMvcTest`? Vì sao test `bff` gọi `/v3/api-docs` không có `/api`?

@@ -3,8 +3,29 @@ spring:
     name: bff
   config:
     import: classpath:einvoice-common.yaml
+  cloud:
+    gateway:
+      server:
+        webmvc:
+          trusted-proxies: '127\.0\.0\.1|0:0:0:0:0:0:0:1'
+          routes:
+            - id: invoice
+              uri: ${INVOICE_URL:http://localhost:8081}
+              predicates:
+                - Path=/invoice/**
+              filters:
+                - RewritePath=/api/invoice/(?<segment>.*), /$\{segment}
 
 server:
   port: ${PORT:8080}
   servlet:
     context-path: /api
+
+springdoc:
+  swagger-ui:
+    urls:
+      - name: bff
+        url: /api/v3/api-docs
+      - name: invoice
+        url: /api/invoice/v3/api-docs
+    urls-primary-name: bff

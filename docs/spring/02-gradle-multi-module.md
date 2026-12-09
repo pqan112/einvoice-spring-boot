@@ -117,6 +117,18 @@ spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
 
 Dùng trong module: `implementation(libs.spring.boot.starter.web)` (dấu `-` thành `.`), `alias(libs.plugins.spring.boot)`.
 
+### Q: Trong `implementation(libs.spring.cloud.gateway.server.webmvc)`, chữ `libs` ở đâu ra, vì sao cần? (câu hỏi của bạn trong buổi học)
+
+(commit 10)
+
+- `libs` là **tên của version catalog**. Gradle tự nạp file `gradle/libs.versions.toml` và lấy tên catalog từ phần trước `.versions.toml`: file tên `libs.versions.toml` thì catalog tên `libs`. Không phải khai báo gì trong `settings.gradle.kts`.
+- `libs` là điểm vào của catalog trong `build.gradle.kts`:
+  - `libs.<alias>` → 1 library ở `[libraries]`. Alias `spring-cloud-gateway-server-webmvc` gọi thành `libs.spring.cloud.gateway.server.webmvc` (dấu `-` thành `.`).
+  - `libs.versions.<tên>` → 1 version ở `[versions]`. Build của `bff` đọc `libs.versions.spring.cloud.get()` = `"2026.0.0"` để ghép toạ độ BOM.
+- Vì sao cần: thay chuỗi `"org.springframework.cloud:spring-cloud-starter-gateway-server-webmvc"` gõ tay. Có gợi ý trong IDE; gõ sai tên thì build báo lỗi ngay, không phải đợi tới lúc tải dependency. Version chỉ ghi ở 1 file.
+- Library gateway **không có version** trong catalog: BOM `spring-cloud-dependencies` (import trong `services/bff/build.gradle.kts`) quyết định version, giống cách BOM Boot quyết định version starter của Boot.
+- Lưu ý: trong precompiled script plugin của `build-logic/` không có `libs` dạng type-safe (xem [commit 04](#implementation-commit-04)).
+
 ### Convention plugin
 
 ```kotlin
